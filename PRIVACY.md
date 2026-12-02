@@ -1,0 +1,58 @@
+# Privacy commitments
+
+Minty Auth exists to prove that you are the same person as last time, and
+nothing more. This page lists exactly what it keeps. Any change to it is made
+in public, in this repository.
+
+## What Minty Auth stores
+
+| Record | What it contains | How long |
+| --- | --- | --- |
+| Account | A random 32-byte ID and the day it was created | Until you delete it |
+| Passkey | Credential ID, public key, signature counter, transport hints, backup flags, an optional nickname you choose, the day it was added | Until you remove it |
+| Site | The site's client ID, redirect addresses, name and credentials | While the site is registered |
+| Login code | A one-time code linking a login to a site | 60 seconds, deleted on first use |
+
+That is all. There is no session record: every login asks for your passkey.
+
+## What Minty Auth never stores
+
+- Your IP address, in the database or in logs.
+- Your browser, operating system, language or screen details.
+- The make or model of your security key or phone (passkeys are registered
+  with attestation `none`).
+- Which sites you sign in to, or when. There is no login history.
+- Your email address, name, phone number or any other contact detail.
+- Exact times on long-lived records. A day is enough.
+
+## What sites receive
+
+Each site receives one value: a user ID (`sub`) made only for that site. It is
+computed from a secret key and your account ID, so different sites see
+different IDs and cannot match you up by comparing them. Sites receive no
+email, name or other claim, because none exist.
+
+## Logs
+
+Application logs record only the event and the site, for example
+`login ok client=abc`. They never contain your account ID, your per-site ID or
+your IP address. Error reports are stripped of request headers and bodies.
+
+## What we can't control: Cloudflare
+
+Minty Auth runs on a home server and is reached through Cloudflare. Cloudflare
+handles the connection before it reaches Minty Auth, so **Cloudflare can see
+your IP address and which site sent you to log in**, and keeps its own logs
+under its own [privacy policy](https://www.cloudflare.com/privacypolicy/).
+Minty Auth does not receive or store your IP address from Cloudflare.
+
+## Losing your passkeys
+
+Because nothing else about you is stored, there is no way to recover an
+account if every passkey is lost. Add a second passkey on another device, or
+use a passkey that syncs (such as iCloud Keychain, Google Password Manager or
+a password manager).
+
+## Deleting your account
+
+Removing your last passkey deletes your account. Nothing about it remains.
