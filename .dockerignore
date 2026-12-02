@@ -1,0 +1,7 @@
+# Only the sources needed to build go into the build context.
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!assets/
+!migrations/
