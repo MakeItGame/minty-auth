@@ -122,7 +122,7 @@ impl AppState {
             codes: Expiring::new(CODE_TTL, MAX_PENDING),
             access_tokens: Expiring::new(ACCESS_TOKEN_TTL, MAX_PENDING),
             display_name: config.display_name.clone(),
-            index_html: pages::render_index(&config.display_name, &config.origin),
+            index_html: pages::render_index(&config.display_name, config.origin.trim_end_matches('/')),
         }
     }
 }
