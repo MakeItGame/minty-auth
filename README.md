@@ -66,8 +66,13 @@ Then open <http://localhost:8080>. Migrations run on start-up.
 | `MINTY_ORIGIN` | `https://<MINTY_RP_ID>` | The origin pages are served from |
 | `MINTY_LISTEN` | `127.0.0.1:8080` | Listen address |
 
-It is deployed as a Docker container on arm64 (Raspberry Pi) behind
-Cloudflare. Deployment files will be added in a later milestone.
+## Deploying
+
+Minty Auth runs as a Docker container on arm64 (Raspberry Pi) or amd64,
+with PostgreSQL, behind a Cloudflare Tunnel. The step-by-step guide, from a
+blank Pi to backups and upgrades, is in
+[docs/deployment.md](docs/deployment.md). The Compose file and backup script
+are in [deploy/](deploy).
 
 ## Roadmap
 

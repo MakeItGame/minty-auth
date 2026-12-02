@@ -1,0 +1,122 @@
+# Minty Auth on a single host (a Raspberry Pi) behind Cloudflare Tunnel.
+#
+# See docs/deployment.md for the full walkthrough. In short:
+#
+#   cp env.example .env   # then fill it in
+#   docker compose up -d
+#
+# No port is published on the host: visitors reach Minty Auth only through
+# the Cloudflare Tunnel, which connects outwards from the cloudflared container.
+
+name: minty-auth
+
+x-logging: &logging
+  # Rotated, compressed logs kept on the host. Minty Auth never logs client
+  # addresses or headers, and nothing in front of it writes access logs.
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: minty
+      POSTGRES_DB: minty
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command:
+      # Keep PostgreSQL's own logs free of connection details.
+      - -c
+      - log_connections=off
+      - -c
+      - log_disconnections=off
+      - -c
+      - log_hostname=off
+    volumes:
+      - type: bind
+        source: ${MINTY_DATA_DIR:?set MINTY_DATA_DIR in .env}/postgres
+        target: /var/lib/postgresql/data
+        # Refuse to start if the encrypted drive is not mounted, instead of
+        # quietly creating an empty database on the SD card.
+        bind:
+          create_host_path: false
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "minty", "-d", "minty"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  minty-auth:
+    image: ${MINTY_IMAGE:-ghcr.io/makeitgame/minty-auth}:${MINTY_VERSION:-edge}
+    build:
+      context: ..
+    restart: unless-stopped
+    # The server shuts down cleanly on SIGINT.
+    stop_signal: SIGINT
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://minty:${POSTGRES_PASSWORD}@db:5432/minty
+      MINTY_RP_ID: ${MINTY_RP_ID:-auth.minty.lu}
+      MINTY_ORIGIN: ${MINTY_ORIGIN:-https://auth.minty.lu}
+      MINTY_LISTEN: 0.0.0.0:8080
+      MINTY_HMAC_KEY_FILE: /run/secrets/hmac_key
+      MINTY_KEYS_DIR: /var/lib/minty-auth/keys
+    secrets:
+      - hmac_key
+    volumes:
+      - type: bind
+        source: ${MINTY_DATA_DIR}/keys
+        target: /var/lib/minty-auth/keys
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+      - edge
+    logging: *logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      - minty-auth
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+      # Warnings and errors only. cloudflared does not log visitor addresses,
+      # and this keeps routine connection chatter out of the logs too.
+      TUNNEL_LOGLEVEL: warn
+      TUNNEL_TRANSPORT_LOGLEVEL: warn
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+      - outbound
+    logging: *logging
+
+secrets:
+  hmac_key:
+    file: ${MINTY_DATA_DIR}/secrets/hmac_key
+
+networks:
+  # PostgreSQL and Minty Auth. No internet access.
+  backend:
+    internal: true
+  # Minty Auth and cloudflared. No internet access either, so Minty Auth
+  # itself can never call out.
+  edge:
+    internal: true
+  # cloudflared's route out to Cloudflare.
+  outbound: {}
