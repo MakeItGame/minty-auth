@@ -84,16 +84,17 @@ cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/c
 
 Nullsign is one Docker Compose file: PostgreSQL and Nullsign, with
 secrets created on first start. On any Linux server with Docker (amd64 or
-arm64):
+arm64), with the domain pointing at it and ports 80 and 443 free:
 
 ```sh
-echo "NULLSIGN_DOMAIN=auth.example.com" > .env
+printf 'NULLSIGN_DOMAIN=auth.example.com\nCOMPOSE_PROFILES=https\n' > .env
 docker compose up -d
 ```
 
-then point your HTTPS reverse proxy at `127.0.0.1:8080`. The full guide,
-including reverse proxy examples, backups and upgrades, is
-[docs/deployment.md](docs/deployment.md).
+`COMPOSE_PROFILES=https` adds a bundled Caddy that gets a Let's Encrypt
+certificate. If you already run a reverse proxy, leave it out and forward to
+`NULLSIGN_PORT` instead. The full guide, including reverse proxy examples,
+backups and upgrades, is [docs/deployment.md](docs/deployment.md).
 
 ## Roadmap
 

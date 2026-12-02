@@ -4,8 +4,12 @@
 #   docker compose up -d
 #
 # This starts PostgreSQL and Nullsign. Nullsign listens on plain HTTP at
-# NULLSIGN_PORT (default 127.0.0.1:8080); put your own HTTPS reverse proxy in
-# front of it (nginx, Nginx Proxy Manager, Caddy, Traefik...).
+# NULLSIGN_PORT (default 127.0.0.1:8080), for your own HTTPS reverse proxy
+# (nginx, Nginx Proxy Manager, Traefik...).
+#
+# No reverse proxy? Add COMPOSE_PROFILES=https to .env and the bundled Caddy
+# serves Nullsign on ports 80 and 443 with an automatic Let's Encrypt
+# certificate.
 #
 # On first start, the "init" service creates the per-site ID key and the
 # database password. Back up the per-site ID key straight away: see
@@ -97,16 +101,58 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports:
-      # Plain HTTP for your reverse proxy. Bound to localhost by default; set
-      # NULLSIGN_PORT in .env to change it (see docs/deployment.md).
+      # Plain HTTP for your own reverse proxy. Defaults to the server's
+      # 127.0.0.1, which a proxy running in Docker can't reach: use
+      # NULLSIGN_PORT=172.17.0.1:8080 then (see docs/deployment.md).
       - "${NULLSIGN_PORT:-127.0.0.1:8080}:8080"
-    networks: [backend, web]
+    networks: [backend, web, proxy]
     logging: *logging
+
+  # Optional built-in HTTPS, for servers without a reverse proxy. Enable it
+  # with COMPOSE_PROFILES=https in .env.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [nullsign]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [proxy, public]
+    logging: *logging
+
+configs:
+  caddyfile:
+    content: |
+      {
+        admin off
+        # No access log is configured. Request error logs would include the
+        # visitor's address and browser, so they are switched off too.
+        log default {
+          exclude http.log.error
+        }
+      }
+
+      ${NULLSIGN_DOMAIN} {
+        reverse_proxy nullsign:8080 {
+          header_up -X-Forwarded-For
+          header_up -X-Real-IP
+        }
+      }
 
 volumes:
   db:
   keys:
   secrets:
+  caddy_data:
+  caddy_config:
 
 networks:
   # PostgreSQL and Nullsign. No internet access.
@@ -114,3 +160,8 @@ networks:
     internal: true
   # Nullsign's published port.
   web: {}
+  # Nullsign and the optional Caddy. No internet access.
+  proxy:
+    internal: true
+  # Caddy's ports and its route to Let's Encrypt.
+  public: {}
