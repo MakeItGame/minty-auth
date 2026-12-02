@@ -10,16 +10,22 @@ in public, in this repository.
 | --- | --- | --- |
 | Account | A random 32-byte ID and the day it was created | Until you delete it |
 | Passkey | Credential ID, public key, signature counter, transport hints, backup flags, an optional nickname you choose, the day it was added | Until you remove it |
-| Site | The site's client ID, redirect addresses, name and credentials | While the site is registered |
-| Login code | A one-time code linking a login to a site | 60 seconds, deleted on first use |
+| Site | The site's client ID, name, redirect addresses, the hash of its client secret, the value its user IDs are derived from (normally its host name), and the day it was added | While the site is registered |
 
-That is all. There is no session record: every login asks for your passkey.
+That is all. There is no session record and no record of sign-ins: every
+login asks for your passkey.
 
-Two things are held briefly in the server's memory only, never on disk or in
-the database, and are forgotten on restart: a pending passkey prompt (2
-minutes, used once), and, after you sign in on the account page, a 10-minute
-permission for that open tab to manage your passkeys. The tab keeps it in
-memory too: no cookie, no browser storage, gone on reload.
+A few things are held briefly in the server's memory only, never on disk or
+in the database, and are forgotten on restart:
+
+- a pending passkey prompt (2 minutes, used once);
+- after you sign in to a site, a one-time login code for that site, kept as a
+  hash (60 seconds, deleted on first use);
+- the site's access token, kept as a hash, which only lets the site ask for
+  your per-site ID again (5 minutes);
+- after you sign in on the account page, a 10-minute permission for that open
+  tab to manage your passkeys. The tab keeps it in memory too: no cookie, no
+  browser storage, gone on reload.
 
 The name you give a passkey when you create it (such as "Minty personal")
 stays on your device and is never sent to Minty Auth. A nickname you set on
@@ -45,7 +51,7 @@ email, name or other claim, because none exist.
 ## Logs
 
 Application logs record only the event and the site, for example
-`login ok client=abc`. They never contain your account ID, your per-site ID or
+`authorize ok client=abc`. They never contain your account ID, your per-site ID or
 your IP address. Error reports are stripped of request headers and bodies.
 
 ## What we can't control: Cloudflare

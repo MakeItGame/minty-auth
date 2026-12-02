@@ -54,6 +54,8 @@
     busy: 'The server is busy. Please try again in a moment.',
     database_unavailable: 'The server is having trouble. Please try again soon.',
     bad_nickname: 'Nicknames can be up to 64 characters.',
+    unknown_site: 'The website that sent you here is not registered with Minty Auth.',
+    bad_redirect_uri: 'The website asked to send you back to an address it has not registered, so Minty Auth stopped to keep you safe.',
   };
 
   function say(text, tone) {
@@ -172,7 +174,7 @@
 
   // ---------- views and navigation ----------
 
-  const VIEWS = ['home', 'signup', 'signin', 'account'];
+  const VIEWS = ['home', 'signup', 'signin', 'account', 'authorize'];
 
   function currentView() {
     return VIEWS.find((v) => !$('view-' + v).hidden);
@@ -191,7 +193,10 @@
     }
     say('');
     setOrb('idle');
-    if (path === '/signup') {
+    if (path === '/authorize') {
+      show('authorize');
+      startAuthorize();
+    } else if (path === '/signup') {
       show('signup');
     } else if (path === '/account') {
       if (grant) {
@@ -454,6 +459,106 @@
     $('passkey-list').replaceChildren();
     route('/', false);
   });
+
+  // ---------- signing in to a site ----------
+
+  // The site's request stays in the address bar; the server checks it again
+  // at every step, so nothing here needs to be trusted.
+  const authorizeQuery = () => location.search;
+
+  function authorizePanel(name) {
+    for (const panel of ['loading', 'ready', 'broken']) $('authorize-' + panel).hidden = panel !== name;
+  }
+
+  function authorizeMode(mode) {
+    $('authorize-signin').hidden = mode !== 'signin';
+    $('authorize-signup').hidden = mode !== 'signup';
+    say('');
+    setOrb('idle');
+  }
+
+  function leaveTo(url) {
+    // Keep the success state visible while the browser moves on.
+    location.assign(url);
+  }
+
+  async function startAuthorize() {
+    authorizePanel('loading');
+    try {
+      const result = await api('/authorize/check', { body: { query: authorizeQuery() } });
+      if (result.redirect) {
+        // A request the site got wrong: hand the error back to the site.
+        authorizePanel('loading');
+        return leaveTo(result.redirect);
+      }
+      $('authorize-site').textContent = result.site;
+      $('authorize-host').textContent = result.host;
+      $('authorize-host-beam').textContent = result.host.toUpperCase();
+      $('authorize-cancel').href = result.cancel;
+      document.title = 'Sign in to ' + result.site + ' · Minty Auth';
+      authorizeMode(result.create ? 'signup' : 'signin');
+      authorizePanel('ready');
+    } catch (error) {
+      $('authorize-broken-text').textContent = explain(error);
+      authorizePanel('broken');
+      setOrb('fail');
+    }
+  }
+
+  // Both ceremonies end the same way: the server answers with where to go.
+  async function finishAuthorize(result) {
+    if (!result.redirect) throw new Error('no_redirect');
+    setOrb('ok');
+    say('Verified. Taking you back…', 'ok');
+    leaveTo(result.redirect);
+  }
+
+  async function authorizeStep(form, run) {
+    if (busy) return;
+    if (!passkeysSupported()) return fail({ code: 'unsupported' });
+    lock(form, true);
+    let leaving = false;
+    try {
+      leaving = await run();
+    } catch (error) {
+      fail(error);
+    } finally {
+      // Stay locked while the browser leaves, so nothing is sent twice.
+      if (!leaving) lock(form, false);
+    }
+  }
+
+  $('authorize-signin-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    authorizeStep(form, async () => {
+      const started = await api('/authorize/signin/start', { body: { query: authorizeQuery() } });
+      if (started.redirect) { leaveTo(started.redirect); return true; }
+      setOrb('waiting');
+      say('Follow the prompt on your device…');
+      const credential = await navigator.credentials.get({ publicKey: requestOptions(started) });
+      await finishAuthorize(await api('/authorize/signin/finish', { body: assertionJSON(credential) }));
+      return true;
+    });
+  });
+
+  $('authorize-signup-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    authorizeStep(form, async () => {
+      const started = await api('/authorize/signup/start', { body: { query: authorizeQuery() } });
+      if (started.redirect) { leaveTo(started.redirect); return true; }
+      const options = creationOptions(started, $('authorize-label').value);
+      setOrb('waiting');
+      say('Follow the prompt on your device…');
+      const credential = await navigator.credentials.create({ publicKey: options });
+      await finishAuthorize(await api('/authorize/signup/finish', { body: registrationJSON(credential) }));
+      return true;
+    });
+  });
+
+  $('authorize-to-signup').addEventListener('click', () => { authorizeMode('signup'); $('authorize-label').focus(); });
+  $('authorize-to-signin').addEventListener('click', () => authorizeMode('signin'));
 
   route(location.pathname, true);
 })();

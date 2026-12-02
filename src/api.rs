@@ -24,7 +24,7 @@ type Shared = State<Arc<AppState>>;
 
 /// An error code returned as `{"error": code}`.
 #[derive(Debug)]
-pub struct ApiError(StatusCode, &'static str);
+pub struct ApiError(pub(crate) StatusCode, pub(crate) &'static str);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
@@ -45,12 +45,12 @@ impl From<webauthn::Error> for ApiError {
     }
 }
 
-const BAD_REQUEST: ApiError = ApiError(StatusCode::BAD_REQUEST, "bad_request");
-const BUSY: ApiError = ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy");
-const EXPIRED: ApiError = ApiError(StatusCode::BAD_REQUEST, "challenge_expired");
+pub(crate) const BAD_REQUEST: ApiError = ApiError(StatusCode::BAD_REQUEST, "bad_request");
+pub(crate) const BUSY: ApiError = ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy");
+pub(crate) const EXPIRED: ApiError = ApiError(StatusCode::BAD_REQUEST, "challenge_expired");
 const NO_GRANT: ApiError = ApiError(StatusCode::UNAUTHORIZED, "sign_in_required");
 
-fn parse<T: DeserializeOwned>(body: &Bytes) -> Result<T, ApiError> {
+pub(crate) fn parse<T: DeserializeOwned>(body: &Bytes) -> Result<T, ApiError> {
     serde_json::from_slice(body).map_err(|_| BAD_REQUEST)
 }
 
@@ -58,7 +58,7 @@ fn decode(value: &str) -> Result<Vec<u8>, ApiError> {
     B64.decode(value.as_bytes()).map_err(|_| BAD_REQUEST)
 }
 
-fn random_handle() -> [u8; 32] {
+pub(crate) fn random_handle() -> [u8; 32] {
     let mut handle = [0u8; 32];
     OsRng.fill_bytes(&mut handle);
     handle
@@ -98,7 +98,7 @@ fn issue_grant(state: &AppState, user_handle: [u8; 32]) -> Result<String, ApiErr
     Ok(B64.encode(key))
 }
 
-fn creation_options(
+pub(crate) fn creation_options(
     state: &AppState,
     challenge: &[u8; 32],
     user_handle: &[u8; 32],
@@ -178,19 +178,20 @@ struct AssertionResponseJson {
 }
 
 /// A verified registration, ready to store.
-struct Registered {
-    user_handle: [u8; 32],
-    credential: webauthn::NewCredential,
-    transports: Vec<String>,
+pub(crate) struct Registered {
+    pub user_handle: [u8; 32],
+    pub credential: webauthn::NewCredential,
+    pub transports: Vec<String>,
 }
 
 /// Checks a registration response and consumes its challenge. `expect`
-/// decides whether the pending ceremony is the right kind.
-fn verify_registration(
+/// decides whether the pending ceremony is the right kind, and returns the
+/// account handle plus anything else the ceremony carried.
+pub(crate) fn verify_registration<T>(
     state: &AppState,
     body: &Bytes,
-    expect: impl FnOnce(Ceremony) -> Option<[u8; 32]>,
-) -> Result<Registered, ApiError> {
+    expect: impl FnOnce(Ceremony) -> Option<([u8; 32], T)>,
+) -> Result<(Registered, T), ApiError> {
     let reg: RegistrationJson = parse(body)?;
     if reg.ty != "public-key" || reg.id != reg.raw_id {
         return Err(BAD_REQUEST);
@@ -201,7 +202,7 @@ fn verify_registration(
 
     let challenge = webauthn::client_challenge(&client_data)?;
     let ceremony = state.ceremonies.take(&challenge).ok_or(EXPIRED)?;
-    let user_handle = expect(ceremony).ok_or(EXPIRED)?;
+    let (user_handle, extra) = expect(ceremony).ok_or(EXPIRED)?;
 
     let credential = state
         .rp
@@ -209,14 +210,17 @@ fn verify_registration(
     if credential.id != raw_id {
         return Err(webauthn::Error::CredentialIdMismatch.into());
     }
-    Ok(Registered {
-        user_handle,
-        credential,
-        transports: clean_transports(&reg.response.transports),
-    })
+    Ok((
+        Registered {
+            user_handle,
+            credential,
+            transports: clean_transports(&reg.response.transports),
+        },
+        extra,
+    ))
 }
 
-fn insert_error(err: InsertError) -> ApiError {
+pub(crate) fn insert_error(err: InsertError) -> ApiError {
     match err {
         InsertError::Duplicate => ApiError(StatusCode::CONFLICT, "passkey_already_registered"),
         InsertError::NoAccount => ApiError(StatusCode::GONE, "account_deleted"),
@@ -240,8 +244,8 @@ pub async fn signup_start(State(state): Shared) -> Result<Json<Value>, ApiError>
 
 pub async fn signup_finish(State(state): Shared, body: Bytes) -> Result<Json<Value>, ApiError> {
     let result = async {
-        let reg = verify_registration(&state, &body, |c| match c {
-            Ceremony::SignUp { user_handle } => Some(user_handle),
+        let (reg, ()) = verify_registration(&state, &body, |c| match c {
+            Ceremony::SignUp { user_handle } => Some((user_handle, ())),
             _ => None,
         })?;
         db::create_account(
@@ -272,7 +276,11 @@ pub async fn signin_start(State(state): Shared) -> Result<Json<Value>, ApiError>
         .ceremonies
         .insert(Ceremony::SignIn)
         .map_err(|_| BUSY)?;
-    Ok(Json(json!({
+    Ok(Json(request_options(&state, &challenge)))
+}
+
+pub(crate) fn request_options(state: &AppState, challenge: &[u8; 32]) -> Value {
+    json!({
         "publicKey": {
             "challenge": B64.encode(challenge),
             "rpId": state.rp.rp_id(),
@@ -280,11 +288,16 @@ pub async fn signin_start(State(state): Shared) -> Result<Json<Value>, ApiError>
             "userVerification": "required",
             "allowCredentials": [],
         }
-    })))
+    })
 }
 
-/// Verifies a sign-in assertion and returns the account's user handle.
-pub(crate) async fn verify_sign_in(state: &AppState, body: &Bytes) -> Result<[u8; 32], ApiError> {
+/// Verifies a sign-in assertion and returns the account's user handle plus
+/// whatever `expect` took from the pending ceremony.
+pub(crate) async fn verify_sign_in<T>(
+    state: &AppState,
+    body: &Bytes,
+    expect: impl FnOnce(Ceremony) -> Option<T>,
+) -> Result<([u8; 32], T), ApiError> {
     let assertion: AssertionJson = parse(body)?;
     if assertion.ty != "public-key" || assertion.id != assertion.raw_id {
         return Err(BAD_REQUEST);
@@ -302,10 +315,11 @@ pub(crate) async fn verify_sign_in(state: &AppState, body: &Bytes) -> Result<[u8
     )?;
 
     let challenge = webauthn::client_challenge(&client_data)?;
-    match state.ceremonies.take(&challenge) {
-        Some(Ceremony::SignIn) => {}
-        _ => return Err(EXPIRED),
-    }
+    let extra = state
+        .ceremonies
+        .take(&challenge)
+        .and_then(expect)
+        .ok_or(EXPIRED)?;
 
     let unknown = ApiError(StatusCode::UNAUTHORIZED, "unknown_passkey");
     let stored = db::find_passkey(&state.db, &raw_id).await?.ok_or(unknown)?;
@@ -327,12 +341,17 @@ pub(crate) async fn verify_sign_in(state: &AppState, body: &Bytes) -> Result<[u8
     if !db::record_sign_in(&state.db, &raw_id, verified.sign_count, verified.backed_up).await? {
         return Err(webauthn::Error::CounterRegression.into());
     }
-    stored.user_handle.try_into().map_err(|_| BAD_REQUEST)
+    let handle = stored.user_handle.try_into().map_err(|_| BAD_REQUEST)?;
+    Ok((handle, extra))
 }
 
 pub async fn signin_finish(State(state): Shared, body: Bytes) -> Result<Json<Value>, ApiError> {
     let result = async {
-        let user_handle = verify_sign_in(&state, &body).await?;
+        let (user_handle, ()) = verify_sign_in(&state, &body, |c| match c {
+            Ceremony::SignIn => Some(()),
+            _ => None,
+        })
+        .await?;
         issue_grant(&state, user_handle)
     }
     .await;
@@ -413,9 +432,9 @@ pub async fn add_passkey_finish(
 ) -> Result<Json<Value>, ApiError> {
     let result = async {
         let grant = grant_from(&state, &headers)?;
-        let reg = verify_registration(&state, &body, |c| match c {
+        let (reg, ()) = verify_registration(&state, &body, |c| match c {
             Ceremony::AddPasskey { user_handle } if user_handle == grant.user_handle => {
-                Some(user_handle)
+                Some((user_handle, ()))
             }
             _ => None,
         })?;
