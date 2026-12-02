@@ -84,6 +84,7 @@ services:
     environment:
       NULLSIGN_RP_ID: ${NULLSIGN_DOMAIN:?set NULLSIGN_DOMAIN in .env, for example auth.example.com}
       NULLSIGN_ORIGIN: https://${NULLSIGN_DOMAIN}
+      NULLSIGN_DISPLAY_NAME: ${NULLSIGN_DISPLAY_NAME:-Nullsign}
       NULLSIGN_LISTEN: 0.0.0.0:8080
       DATABASE_URL: postgres://nullsign@db:5432/nullsign
       PGPASSFILE: /run/nullsign/pgpass

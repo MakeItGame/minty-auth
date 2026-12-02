@@ -4,6 +4,8 @@
 'use strict';
 
 (() => {
+  // The name this server shows, set by the operator (NULLSIGN_DISPLAY_NAME).
+  const NAME = document.querySelector('meta[name="service-name"]')?.content || 'Nullsign';
   const GRANT_MS = 10 * 60 * 1000;
   const CONDITIONAL_RESTART_MS = 110 * 1000;
 
@@ -41,7 +43,7 @@
     NotAllowedError: 'The passkey prompt was closed or timed out.',
     InvalidStateError: 'This device already has a passkey for this account.',
     AbortError: 'Cancelled.',
-    SecurityError: 'Passkeys only work on the real Nullsign address.',
+    SecurityError: 'Passkeys only work on the real ' + NAME + ' address.',
     unsupported: 'This browser does not support passkeys.',
     challenge_expired: 'That took too long. Please try again.',
     unknown_passkey: 'This passkey is not linked to an account. It may have been removed.',
@@ -50,12 +52,12 @@
     account_deleted: 'This account no longer exists.',
     sign_in_required: 'Please sign in again.',
     user_not_verified: 'Your device did not confirm it was you (PIN or biometric).',
-    wrong_origin: 'Passkeys only work on the real Nullsign address.',
+    wrong_origin: 'Passkeys only work on the real ' + NAME + ' address.',
     busy: 'The server is busy. Please try again in a moment.',
     database_unavailable: 'The server is having trouble. Please try again soon.',
     bad_nickname: 'Nicknames can be up to 64 characters.',
-    unknown_site: 'The website that sent you here is not registered with Nullsign.',
-    bad_redirect_uri: 'The website asked to send you back to an address it has not registered, so Nullsign stopped to keep you safe.',
+    unknown_site: 'The website that sent you here is not registered with ' + NAME + '.',
+    bad_redirect_uri: 'The website asked to send you back to an address it has not registered, so ' + NAME + ' stopped to keep you safe.',
   };
 
   function say(text, tone) {
@@ -113,7 +115,7 @@
     options.challenge = b64.decode(options.challenge);
     options.user.id = b64.decode(options.user.id);
     // The label stays on this device: it is never sent to the server.
-    const name = (label || '').trim() || 'Nullsign';
+    const name = (label || '').trim() || NAME;
     options.user.name = name;
     options.user.displayName = name;
     options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({ ...c, id: b64.decode(c.id) }));
@@ -184,7 +186,7 @@
     for (const v of VIEWS) $('view-' + v).hidden = v !== view;
     if (view !== 'signin') stopConditional();
     const heading = $('view-' + view).querySelector('h1');
-    if (heading) document.title = heading.textContent.replace(/\s+/g, ' ').trim() + ' · Nullsign';
+    if (heading) document.title = heading.textContent.replace(/\s+/g, ' ').trim() + ' · ' + NAME;
   }
 
   function route(path, replace) {
@@ -495,7 +497,7 @@
       $('authorize-host').textContent = result.host;
       $('authorize-host-beam').textContent = result.host.toUpperCase();
       $('authorize-cancel').href = result.cancel;
-      document.title = 'Sign in to ' + result.site + ' · Nullsign';
+      document.title = 'Sign in to ' + result.site + ' · ' + NAME;
       authorizeMode(result.create ? 'signup' : 'signin');
       authorizePanel('ready');
     } catch (error) {
