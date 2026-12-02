@@ -17,6 +17,7 @@ contributors; anything here that changes should change in a pull request.
 | Site registration | Operator only, through an admin CLI. Exact-match HTTPS redirect URIs (`localhost` allowed for development). |
 | Per-site user ID | `sub = HMAC-SHA256(server_key, sector_id || user_handle)`. Nothing per site is stored. `server_key` is generated once, backed up offline and never rotated. |
 | Passkeys | Discoverable credentials, `userVerification: required`, `attestation: none`. ES256, EdDSA and RS256 accepted. Challenges are 32 random bytes, single use, 2-minute expiry. |
+| Account page | Signing in with a passkey gives that tab a random 10-minute grant, held in server memory and in the page's JavaScript only (no cookie, no storage). It covers listing, adding, renaming and removing passkeys. It is not an SSO session and is never used for logins at sites. |
 | Recovery | None. Losing every passkey loses the account. Removing the last passkey deletes the account. |
 | Stack | Rust, PostgreSQL, Docker (arm64), Raspberry Pi behind Cloudflare Tunnel. |
 | License | AGPL-3.0. |

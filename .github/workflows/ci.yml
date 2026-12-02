@@ -15,6 +15,23 @@ jobs:
   check:
     name: Format, lint and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: minty
+          POSTGRES_PASSWORD: minty
+          POSTGRES_DB: minty_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U minty"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://minty:minty@localhost:5432/minty_test
+      MINTY_REQUIRE_DB_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
