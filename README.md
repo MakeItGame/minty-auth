@@ -35,7 +35,9 @@ https://auth.minty.lu/.well-known/openid-configuration
 ```
 
 Use the authorization code flow with PKCE (S256). Expect only `sub` in the ID
-token, and keep your own session after login.
+token, and keep your own session after login. The full walkthrough, with
+examples for Node.js, Next.js and Python, is in
+[docs/connect-a-site.md](docs/connect-a-site.md).
 
 ## Building
 
@@ -52,17 +54,27 @@ To try it locally, point it at a PostgreSQL database and run it on
 ```sh
 docker run -d --name minty-db -e POSTGRES_USER=minty -e POSTGRES_PASSWORD=minty \
   -e POSTGRES_DB=minty -p 5432:5432 postgres:16
-DATABASE_URL=postgres://minty:minty@localhost/minty \
-MINTY_RP_ID=localhost MINTY_ORIGIN=http://localhost:8080 \
+openssl rand -base64 32 > hmac_key   # the per-site ID key; back it up for real use
+export DATABASE_URL=postgres://minty:minty@localhost/minty
+MINTY_HMAC_KEY_FILE=hmac_key MINTY_RP_ID=localhost MINTY_ORIGIN=http://localhost:8080 \
 cargo run
 ```
 
-Then open <http://localhost:8080>. Migrations run on start-up.
+Then open <http://localhost:8080>. Migrations run on start-up, and the first
+token-signing key is created in `keys/`. To try signing in from a site,
+register one with the admin commands (`cargo run -- help` lists them):
+
+```sh
+cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/callback
+```
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | (required) | PostgreSQL connection string |
 | `MINTY_RP_ID` | `auth.minty.lu` | WebAuthn RP ID. Never change it once users exist. |
+| `MINTY_HMAC_KEY_FILE` | (required) | File with the 32-byte per-site ID key, raw or base64. Never change or lose it. |
+| `MINTY_KEYS_DIR` | `keys` | Writable directory for token-signing keys. Created with a first key if empty. |
+| `MINTY_ISSUER` | `MINTY_ORIGIN` | OpenID Connect issuer |
 | `MINTY_ORIGIN` | `https://<MINTY_RP_ID>` | The origin pages are served from |
 | `MINTY_LISTEN` | `127.0.0.1:8080` | Listen address |
 

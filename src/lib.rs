@@ -1,18 +1,25 @@
 //! Minty Auth: passkey-only single sign-on that collects no metadata.
 //!
-//! This crate serves the sign-up, sign-in and account pages and the JSON API
-//! behind them. There are no cookies. Pending passkey ceremonies and the
-//! short account-page grant live in memory only.
+//! This crate serves the OpenID Connect provider, the sign-up, sign-in and
+//! account pages, and the JSON API behind them. There are no cookies.
+//! Pending passkey ceremonies, login codes, access tokens and the short
+//! account-page grant live in memory only.
 
+pub mod admin;
 pub mod db;
+pub mod keys;
 pub mod memstore;
+pub mod sites;
 pub mod webauthn;
 
 mod api;
+mod oidc;
 mod pages;
 
 #[cfg(test)]
 mod flow_tests;
+#[cfg(test)]
+mod oidc_tests;
 #[cfg(test)]
 mod testauth;
 
@@ -29,7 +36,9 @@ use axum::{
 };
 use sqlx::PgPool;
 
+use keys::Keys;
 use memstore::Expiring;
+use oidc::{AccessGrant, AuthRequest, CodeGrant};
 use webauthn::RelyingParty;
 
 /// How long a passkey challenge stays valid.
@@ -38,6 +47,10 @@ pub const CHALLENGE_TTL: Duration = Duration::from_secs(120);
 /// for the passkey again. The grant lives only in server memory and in the
 /// open browser tab: it is never a cookie and is gone on reload.
 pub const GRANT_TTL: Duration = Duration::from_secs(600);
+/// How long a login code may be exchanged at the token endpoint.
+pub const CODE_TTL: Duration = Duration::from_secs(60);
+/// How long an access token works at UserInfo.
+pub const ACCESS_TOKEN_TTL: Duration = Duration::from_secs(oidc::TOKEN_TTL_SECS);
 const MAX_PENDING: usize = 10_000;
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
@@ -48,14 +61,27 @@ pub struct Config {
     pub rp_id: String,
     /// The origin pages are served from, such as `https://auth.minty.lu`.
     pub origin: String,
+    /// The OpenID Connect issuer, normally the same as `origin`.
+    pub issuer: String,
 }
 
 /// What a pending passkey ceremony is for.
 #[derive(Debug, Clone)]
 pub(crate) enum Ceremony {
-    SignUp { user_handle: [u8; 32] },
-    AddPasskey { user_handle: [u8; 32] },
+    SignUp {
+        user_handle: [u8; 32],
+    },
+    AddPasskey {
+        user_handle: [u8; 32],
+    },
     SignIn,
+    /// Signing in to a site.
+    AuthorizeSignIn(Box<AuthRequest>),
+    /// Creating an account while signing in to a site.
+    AuthorizeSignUp {
+        user_handle: [u8; 32],
+        request: Box<AuthRequest>,
+    },
 }
 
 /// Permission for the account page to manage one account's passkeys.
@@ -69,15 +95,25 @@ pub struct AppState {
     pub(crate) rp: RelyingParty,
     pub(crate) ceremonies: Expiring<Ceremony>,
     pub(crate) grants: Expiring<Grant>,
+    pub(crate) issuer: String,
+    pub(crate) keys: Keys,
+    /// Login codes, keyed by the SHA-256 of the code.
+    pub(crate) codes: Expiring<CodeGrant>,
+    /// Access tokens, keyed by the SHA-256 of the token.
+    pub(crate) access_tokens: Expiring<AccessGrant>,
 }
 
 impl AppState {
-    pub fn new(db: PgPool, config: &Config) -> Self {
+    pub fn new(db: PgPool, config: &Config, keys: Keys) -> Self {
         Self {
             db,
             rp: RelyingParty::new(&config.rp_id, &config.origin),
             ceremonies: Expiring::new(CHALLENGE_TTL, MAX_PENDING),
             grants: Expiring::new(GRANT_TTL, MAX_PENDING),
+            issuer: config.issuer.trim_end_matches('/').to_string(),
+            keys,
+            codes: Expiring::new(CODE_TTL, MAX_PENDING),
+            access_tokens: Expiring::new(ACCESS_TOKEN_TTL, MAX_PENDING),
         }
     }
 }
@@ -96,6 +132,23 @@ pub fn app(state: Arc<AppState>) -> Router {
         .route("/signin/start", post(api::signin_start))
         .route("/signin/finish", post(api::signin_finish))
         .route("/account/passkeys", get(api::list_passkeys))
+        .route("/authorize/check", post(oidc::authorize_check))
+        .route(
+            "/authorize/signin/start",
+            post(oidc::authorize_signin_start),
+        )
+        .route(
+            "/authorize/signin/finish",
+            post(oidc::authorize_signin_finish),
+        )
+        .route(
+            "/authorize/signup/start",
+            post(oidc::authorize_signup_start),
+        )
+        .route(
+            "/authorize/signup/finish",
+            post(oidc::authorize_signup_finish),
+        )
         .route("/account/passkeys/start", post(api::add_passkey_start))
         .route("/account/passkeys/finish", post(api::add_passkey_finish))
         .route(
@@ -104,13 +157,23 @@ pub fn app(state: Arc<AppState>) -> Router {
         )
         .layer(middleware::from_fn(no_store));
 
+    // Endpoints sites call, from their servers or their browser code.
+    let public = Router::new()
+        .route("/.well-known/openid-configuration", get(oidc::discovery))
+        .route("/jwks.json", get(oidc::jwks))
+        .route("/token", post(oidc::token))
+        .route("/userinfo", get(oidc::userinfo).post(oidc::userinfo))
+        .layer(middleware::from_fn(oidc::cors));
+
     Router::new()
         .route("/healthz", get(healthz))
         .route("/", get(pages::index))
         .route("/signup", get(pages::index))
         .route("/account", get(pages::index))
+        .route("/authorize", get(pages::index))
         .route("/static/{file}", get(pages::asset))
         .nest("/api", api)
+        .merge(public)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
@@ -173,8 +236,9 @@ mod tests {
         let config = Config {
             rp_id: "auth.minty.lu".into(),
             origin: "https://auth.minty.lu".into(),
+            issuer: "https://auth.minty.lu".into(),
         };
-        Arc::new(AppState::new(pool, &config))
+        Arc::new(AppState::new(pool, &config, Keys::random()))
     }
 
     #[tokio::test]
@@ -188,7 +252,7 @@ mod tests {
 
     #[tokio::test]
     async fn pages_send_a_strict_csp_and_load_nothing_external() {
-        for path in ["/", "/signup", "/account"] {
+        for path in ["/", "/signup", "/account", "/authorize?client_id=x"] {
             let response = app(offline_state())
                 .oneshot(Request::get(path).body(Body::empty()).unwrap())
                 .await
