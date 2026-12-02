@@ -97,6 +97,49 @@
     <button class="btn ghost" type="button" id="done-btn">Done</button>
   </section>
 
+  <section class="card view" id="view-authorize" aria-labelledby="authorize-title" hidden>
+    <div id="authorize-loading" class="stack">
+      <p class="kicker">Checking the sign-in request</p>
+      <p class="lede muted">One moment…</p>
+    </div>
+
+    <div id="authorize-ready" hidden>
+      <p class="kicker">Sign in to</p>
+      <h1 id="authorize-title"><span class="accent" id="authorize-site"></span></h1>
+      <div class="handoff" aria-hidden="true">
+        <span class="handoff-node">MINTY</span>
+        <span class="handoff-beam"></span>
+        <span class="handoff-node" id="authorize-host-beam"></span>
+      </div>
+      <p class="lede">You'll go back to <strong class="site-host" id="authorize-host"></strong> with a user ID made only for it. No name, no email, nothing else.</p>
+
+      <div id="authorize-signin">
+        <form id="authorize-signin-form" class="stack">
+          <button class="btn primary wide" type="submit">Continue with a passkey</button>
+        </form>
+        <p class="fine">New to Minty Auth? <button class="linkish" type="button" id="authorize-to-signup">Create an account</button> in one tap.</p>
+      </div>
+
+      <div id="authorize-signup" hidden>
+        <form id="authorize-signup-form" class="stack">
+          <label for="authorize-label">Name for this passkey on your device <span class="muted">(optional, never sent to us)</span></label>
+          <input id="authorize-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Minty Auth">
+          <button class="btn primary wide" type="submit">Create passkey and continue</button>
+        </form>
+        <p class="fine">There is no password reset and no recovery email. Add a second passkey later at <a href="/account" target="_blank" rel="noopener">your account page</a>. Already have a passkey? <button class="linkish" type="button" id="authorize-to-signin">Sign in instead</button>.</p>
+      </div>
+
+      <a class="btn ghost" id="authorize-cancel" href="/">Cancel and go back</a>
+    </div>
+
+    <div id="authorize-broken" hidden>
+      <p class="kicker">Sign-in link problem</p>
+      <h1>This link <span class="accent">doesn't work.</span></h1>
+      <p class="lede" id="authorize-broken-text"></p>
+      <p class="fine">If you came here from a website, go back and try again, or tell the site's owner.</p>
+    </div>
+  </section>
+
   <p class="status" id="status" role="status" aria-live="polite"></p>
 </main>
 

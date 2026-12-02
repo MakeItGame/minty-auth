@@ -15,19 +15,20 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use crate::keys::Keys;
 use crate::testauth::{Algorithm, SoftAuthenticator};
 use crate::{AppState, Config, app, db};
 
-const RP_ID: &str = "auth.minty.lu";
-const ORIGIN: &str = "https://auth.minty.lu";
+pub(crate) const RP_ID: &str = "auth.minty.lu";
+pub(crate) const ORIGIN: &str = "https://auth.minty.lu";
 
 // Every request carries these. None of them may ever reach the database.
-const MARKER_IP: &str = "203.0.113.77";
-const MARKER_UA: &str = "MarkerBrowser/9.9 (minty-metadata-marker)";
-const MARKER_LANG: &str = "x-minty-marker-lang";
+pub(crate) const MARKER_IP: &str = "203.0.113.77";
+pub(crate) const MARKER_UA: &str = "MarkerBrowser/9.9 (minty-metadata-marker)";
+pub(crate) const MARKER_LANG: &str = "x-minty-marker-lang";
 const MARKER_LABEL: &str = "minty-label-marker";
 
-async fn db_state() -> Option<Arc<AppState>> {
+pub(crate) async fn db_state() -> Option<Arc<AppState>> {
     let Ok(url) = std::env::var("DATABASE_URL") else {
         if std::env::var_os("MINTY_REQUIRE_DB_TESTS").is_some() {
             panic!("DATABASE_URL is required for database tests");
@@ -44,11 +45,12 @@ async fn db_state() -> Option<Arc<AppState>> {
     let config = Config {
         rp_id: RP_ID.into(),
         origin: ORIGIN.into(),
+        issuer: ORIGIN.into(),
     };
-    Some(Arc::new(AppState::new(pool, &config)))
+    Some(Arc::new(AppState::new(pool, &config, Keys::random())))
 }
 
-async fn call(
+pub(crate) async fn call(
     router: &Router,
     method: Method,
     path: &str,
@@ -79,12 +81,12 @@ async fn call(
     (status, value)
 }
 
-fn challenge_of(options: &Value) -> Vec<u8> {
+pub(crate) fn challenge_of(options: &Value) -> Vec<u8> {
     B64.decode(options["publicKey"]["challenge"].as_str().unwrap())
         .unwrap()
 }
 
-fn registration_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
+pub(crate) fn registration_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
     let challenge = challenge_of(options);
     auth.user_handle = B64
         .decode(options["publicKey"]["user"]["id"].as_str().unwrap())
@@ -103,7 +105,7 @@ fn registration_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
     })
 }
 
-fn assertion_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
+pub(crate) fn assertion_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
     let challenge = challenge_of(options);
     let assertion = auth.get(RP_ID, ORIGIN, &challenge);
     json!({
@@ -119,7 +121,7 @@ fn assertion_json(auth: &mut SoftAuthenticator, options: &Value) -> Value {
     })
 }
 
-async fn sign_up(router: &Router, auth: &mut SoftAuthenticator) -> String {
+pub(crate) async fn sign_up(router: &Router, auth: &mut SoftAuthenticator) -> String {
     let (status, options) = call(router, Method::POST, "/api/signup/start", None, None).await;
     assert_eq!(status, StatusCode::OK);
     let selection = &options["publicKey"]["authenticatorSelection"];
@@ -478,6 +480,12 @@ async fn schema_matches_privacy_page() {
         ("passkeys", "sign_count", "bigint"),
         ("passkeys", "transports", "ARRAY"),
         ("passkeys", "user_handle", "bytea"),
+        ("sites", "client_id", "text"),
+        ("sites", "created_on", "date"),
+        ("sites", "name", "text"),
+        ("sites", "redirect_uris", "ARRAY"),
+        ("sites", "secret_hash", "bytea"),
+        ("sites", "sector_id", "text"),
     ];
     let actual: Vec<(&str, &str, &str)> = rows
         .iter()
