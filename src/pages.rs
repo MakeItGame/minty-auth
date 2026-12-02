@@ -35,6 +35,24 @@ pub fn render_index(display_name: &str, origin: &str) -> String {
         .replace("{{name_upper}}", &upper)
         .replace("{{name}}", &name)
         .replace("{{origin}}", &escape(origin))
+        .replace("/static/app.css", &versioned("app.css"))
+        .replace("/static/app.js", &versioned("app.js"))
+        .replace("/static/icon.svg", &versioned("icon.svg"))
+}
+
+/// `/static/<name>?v=<content hash>`. A new release changes the URL of every
+/// asset it changed, so no browser or CDN (such as Cloudflare) can keep
+/// serving an old copy of the script or styles after an update.
+fn versioned(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let body = ASSETS
+        .iter()
+        .find(|asset| asset.name == name)
+        .map(|asset| asset.body)
+        .unwrap_or_default();
+    let hash = Sha256::digest(body);
+    let short: String = hash[..6].iter().map(|b| format!("{b:02x}")).collect();
+    format!("/static/{name}?v={short}")
 }
 
 fn escape(text: &str) -> String {
