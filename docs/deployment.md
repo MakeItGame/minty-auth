@@ -221,6 +221,22 @@ for the Nullsign host, and turn off features that rewrite pages or inject
 scripts (Rocket Loader, Email Address Obfuscation, automatic Web Analytics,
 Zaraz). They break the strict content security policy.
 
+Also turn on **Always Use HTTPS** (SSL/TLS → Edge Certificates). Browsers
+only offer passkeys on HTTPS pages, so a visit over plain `http://` fails
+with a "passkeys need a secure connection" message. The page sends visitors
+to `NULLSIGN_ORIGIN` when it can, but redirecting at Cloudflare is quicker
+and also covers links to the API.
+
+To check which version is running after `docker compose pull && docker
+compose up -d`, compare the image's commit with the newest commit on `main`
+(the `edge` image is published a few minutes after each merge):
+
+```sh
+docker compose images nullsign
+docker image inspect ghcr.io/makeitgame/nullsign:edge \
+  --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+```
+
 Keep in mind that the CDN sees every visitor's IP address and browser and
 keeps its own logs. Say so on your privacy page (see
 [PRIVACY.md](../PRIVACY.md) for an example).
