@@ -79,6 +79,7 @@ cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/c
 | `NULLSIGN_ORIGIN` | `https://<NULLSIGN_RP_ID>` | The origin pages are served from |
 | `NULLSIGN_LISTEN` | `127.0.0.1:8080` | Listen address |
 | `NULLSIGN_DISPLAY_NAME` | `Nullsign` | Name shown on the pages and in passkey prompts, up to 40 characters. Safe to change. |
+| `NULLSIGN_CONTACT` | (none) | Email address or `https://` URL where site owners can ask to have their site added. Shown as a link in the footer when set. Safe to change. |
 
 ## Deploying
 

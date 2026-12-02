@@ -47,6 +47,7 @@ pub(crate) async fn db_state() -> Option<Arc<AppState>> {
         origin: ORIGIN.into(),
         issuer: ORIGIN.into(),
         display_name: crate::pages::DEFAULT_DISPLAY_NAME.into(),
+        contact: None,
     };
     Some(Arc::new(AppState::new(pool, &config, Keys::random())))
 }
