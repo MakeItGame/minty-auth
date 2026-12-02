@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="referrer" content="no-referrer">
+<title>Minty Auth</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <div class="horizon"></div>
+  <div class="floor"></div>
+  <div class="scan"></div>
+</div>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="/" data-nav>
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M10 21V11l6 6 6-6v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span class="brand-name">MINTY<span class="brand-sep">//</span>AUTH</span>
+  </a>
+</header>
+
+<main id="main" class="shell" tabindex="-1">
+  <div class="orb" id="orb" data-state="idle" aria-hidden="true">
+    <div class="orb-ring"></div>
+    <div class="orb-ring orb-ring-2"></div>
+    <svg class="orb-icon orb-key" viewBox="0 0 48 48">
+      <path d="M24 6a10 10 0 0 0-10 10v5M34 21v-5a10 10 0 0 0-5-8.7" />
+      <path d="M17 21v6a7 7 0 0 0 14 0v-6M24 14v20M20 41c-5-2-9-7-9-14v-6M37 21v6a13 13 0 0 1-6 11" />
+    </svg>
+    <svg class="orb-icon orb-ok" viewBox="0 0 48 48"><path d="M13 25l7 7 15-16" /></svg>
+    <svg class="orb-icon orb-fail" viewBox="0 0 48 48"><path d="M16 16l16 16M32 16 16 32" /></svg>
+  </div>
+
+  <section class="card view" id="view-home" aria-labelledby="home-title" hidden>
+    <p class="kicker">Passkey-only sign-in</p>
+    <h1 id="home-title">Prove it's you.<br><span class="accent">Nothing else.</span></h1>
+    <p class="lede">No passwords, no email, no tracking. Minty Auth remembers a public key and nothing about who you are or where you go.</p>
+    <div class="actions">
+      <a class="btn primary" href="/signup" data-nav>Create account</a>
+      <a class="btn" href="/account" data-nav>Manage passkeys</a>
+    </div>
+    <ul class="facts">
+      <li><span class="dot" aria-hidden="true"></span>No IP addresses or browser details stored</li>
+      <li><span class="dot" aria-hidden="true"></span>A different user ID for every site</li>
+      <li><span class="dot" aria-hidden="true"></span>Open source, AGPL-3.0</li>
+    </ul>
+  </section>
+
+  <section class="card view" id="view-signup" aria-labelledby="signup-title" hidden>
+    <p class="kicker">New account</p>
+    <h1 id="signup-title">One tap. <span class="accent">You're in.</span></h1>
+    <p class="lede">Your device creates a passkey and unlocks it with your fingerprint, face or PIN. We never see any of that.</p>
+    <form id="signup-form" class="stack">
+      <label for="signup-label">Name for this passkey on your device <span class="muted">(optional, never sent to us)</span></label>
+      <input id="signup-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Minty Auth">
+      <button class="btn primary wide" type="submit">Create passkey</button>
+    </form>
+    <p class="fine">There is no password reset and no recovery email. If you lose every passkey, the account is gone, so add a second one afterwards.</p>
+  </section>
+
+  <section class="card view" id="view-signin" aria-labelledby="signin-title" hidden>
+    <p class="kicker">Your account</p>
+    <h1 id="signin-title">Manage your <span class="accent">passkeys.</span></h1>
+    <p class="lede">Sign in with a passkey to add, rename or remove passkeys.</p>
+    <form id="signin-form" class="stack">
+      <label for="signin-hint">Passkey</label>
+      <input id="signin-hint" name="passkey" autocomplete="username webauthn" spellcheck="false" placeholder="Pick a passkey">
+      <button class="btn primary wide" type="submit">Sign in with a passkey</button>
+    </form>
+    <p class="fine">No account yet? <a href="/signup" data-nav>Create one</a>.</p>
+  </section>
+
+  <section class="card view" id="view-account" aria-labelledby="account-title" hidden>
+    <p class="kicker">Signed in</p>
+    <h1 id="account-title">Your <span class="accent">passkeys.</span></h1>
+    <div class="warn" id="single-warning" role="note" hidden>
+      <strong>You have only one passkey.</strong> If you lose it, your account is gone for good. Add a second passkey on another device.
+    </div>
+    <ul class="passkeys" id="passkey-list" aria-label="Passkeys"></ul>
+    <form id="add-form" class="stack add">
+      <label for="add-label">Name for the new passkey on its device <span class="muted">(optional, never sent to us)</span></label>
+      <input id="add-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Minty Auth">
+      <button class="btn primary wide" type="submit">Add a passkey</button>
+    </form>
+    <p class="fine">This page forgets you after 10 minutes or when you reload it. Nothing is kept in your browser.</p>
+    <button class="btn ghost" type="button" id="done-btn">Done</button>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+</main>
+
+<footer class="foot">
+  <a href="https://github.com/MakeItGame/minty-auth/blob/main/PRIVACY.md" rel="noreferrer">Privacy</a>
+  <span aria-hidden="true">·</span>
+  <a href="https://github.com/MakeItGame/minty-auth" rel="noreferrer">Source code (AGPL-3.0)</a>
+</footer>
+
+<template id="passkey-item">
+  <li class="passkey">
+    <div class="passkey-main">
+      <span class="passkey-name"></span>
+      <span class="passkey-meta"></span>
+    </div>
+    <div class="passkey-actions">
+      <button class="btn small" type="button" data-action="rename">Rename</button>
+      <button class="btn small danger" type="button" data-action="remove">Remove</button>
+    </div>
+  </li>
+</template>
+
+<dialog id="rename-dialog" aria-labelledby="rename-title">
+  <form method="dialog" class="stack">
+    <h2 id="rename-title">Rename passkey</h2>
+    <label for="rename-input">Nickname <span class="muted">(shown only on this page)</span></label>
+    <input id="rename-input" maxlength="64" autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="remove-dialog" aria-labelledby="remove-title">
+  <form method="dialog" class="stack">
+    <h2 id="remove-title">Remove passkey?</h2>
+    <p id="remove-text"></p>
+    <div class="actions">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn danger" value="remove" id="remove-confirm">Remove</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

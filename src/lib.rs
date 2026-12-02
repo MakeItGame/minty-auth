@@ -1,14 +1,163 @@
 //! Minty Auth: passkey-only single sign-on that collects no metadata.
+//!
+//! This crate serves the sign-up, sign-in and account pages and the JSON API
+//! behind them. There are no cookies. Pending passkey ceremonies and the
+//! short account-page grant live in memory only.
 
-use axum::{Router, routing::get};
+pub mod db;
+pub mod memstore;
+pub mod webauthn;
+
+mod api;
+mod pages;
+
+#[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
+mod testauth;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::{
+    Router,
+    extract::{DefaultBodyLimit, Request},
+    http::{HeaderValue, header},
+    middleware::{self, Next},
+    response::Response,
+    routing::{delete, get, post},
+};
+use sqlx::PgPool;
+
+use memstore::Expiring;
+use webauthn::RelyingParty;
+
+/// How long a passkey challenge stays valid.
+pub const CHALLENGE_TTL: Duration = Duration::from_secs(120);
+/// How long the account page may act after a passkey sign-in, without asking
+/// for the passkey again. The grant lives only in server memory and in the
+/// open browser tab: it is never a cookie and is gone on reload.
+pub const GRANT_TTL: Duration = Duration::from_secs(600);
+const MAX_PENDING: usize = 10_000;
+const MAX_BODY_BYTES: usize = 64 * 1024;
+
+/// Settings read from the environment at start-up.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// WebAuthn RP ID, a bare host such as `auth.minty.lu`.
+    pub rp_id: String,
+    /// The origin pages are served from, such as `https://auth.minty.lu`.
+    pub origin: String,
+}
+
+/// What a pending passkey ceremony is for.
+#[derive(Debug, Clone)]
+pub(crate) enum Ceremony {
+    SignUp { user_handle: [u8; 32] },
+    AddPasskey { user_handle: [u8; 32] },
+    SignIn,
+}
+
+/// Permission for the account page to manage one account's passkeys.
+#[derive(Debug, Clone)]
+pub(crate) struct Grant {
+    pub user_handle: [u8; 32],
+}
+
+pub struct AppState {
+    pub(crate) db: PgPool,
+    pub(crate) rp: RelyingParty,
+    pub(crate) ceremonies: Expiring<Ceremony>,
+    pub(crate) grants: Expiring<Grant>,
+}
+
+impl AppState {
+    pub fn new(db: PgPool, config: &Config) -> Self {
+        Self {
+            db,
+            rp: RelyingParty::new(&config.rp_id, &config.origin),
+            ceremonies: Expiring::new(CHALLENGE_TTL, MAX_PENDING),
+            grants: Expiring::new(GRANT_TTL, MAX_PENDING),
+        }
+    }
+}
+
+/// Logs one event. Only the event name and outcome are ever logged: never a
+/// user handle, credential ID, address or header.
+pub(crate) fn log_event(event: &str, outcome: &str) {
+    println!("{event} {outcome}");
+}
 
 /// Builds the HTTP router for the service.
-pub fn app() -> Router {
-    Router::new().route("/healthz", get(healthz))
+pub fn app(state: Arc<AppState>) -> Router {
+    let api = Router::new()
+        .route("/signup/start", post(api::signup_start))
+        .route("/signup/finish", post(api::signup_finish))
+        .route("/signin/start", post(api::signin_start))
+        .route("/signin/finish", post(api::signin_finish))
+        .route("/account/passkeys", get(api::list_passkeys))
+        .route("/account/passkeys/start", post(api::add_passkey_start))
+        .route("/account/passkeys/finish", post(api::add_passkey_finish))
+        .route(
+            "/account/passkeys/{id}",
+            delete(api::remove_passkey).patch(api::rename_passkey),
+        )
+        .layer(middleware::from_fn(no_store));
+
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/", get(pages::index))
+        .route("/signup", get(pages::index))
+        .route("/account", get(pages::index))
+        .route("/static/{file}", get(pages::asset))
+        .nest("/api", api)
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn(security_headers))
+        .with_state(state)
 }
 
 async fn healthz() -> &'static str {
     "ok"
+}
+
+/// The Content Security Policy keeps every page self-contained: nothing is
+/// loaded from anywhere else, and nothing can embed the pages.
+pub const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
+    img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; \
+    base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    let set = |headers: &mut axum::http::HeaderMap, name, value: &'static str| {
+        headers.insert(name, HeaderValue::from_static(value));
+    };
+    set(headers, header::CONTENT_SECURITY_POLICY, CSP);
+    set(headers, header::REFERRER_POLICY, "no-referrer");
+    set(headers, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    set(headers, header::X_FRAME_OPTIONS, "DENY");
+    set(
+        headers,
+        header::STRICT_TRANSPORT_SECURITY,
+        "max-age=31536000; includeSubDomains",
+    );
+    headers.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), interest-cohort=()"),
+    );
+    headers.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    response
+}
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[cfg(test)]
@@ -17,12 +166,73 @@ mod tests {
     use axum::{body::Body, http::Request, http::StatusCode};
     use tower::ServiceExt;
 
+    pub(crate) fn offline_state() -> Arc<AppState> {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://unused@127.0.0.1:1/unused")
+            .unwrap();
+        let config = Config {
+            rp_id: "auth.minty.lu".into(),
+            origin: "https://auth.minty.lu".into(),
+        };
+        Arc::new(AppState::new(pool, &config))
+    }
+
     #[tokio::test]
     async fn healthz_returns_ok() {
-        let response = app()
+        let response = app(offline_state())
             .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn pages_send_a_strict_csp_and_load_nothing_external() {
+        for path in ["/", "/signup", "/account"] {
+            let response = app(offline_state())
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap();
+            assert!(csp.starts_with("default-src 'self'"));
+            assert!(!csp.contains("unsafe"));
+        }
+        for asset in pages::ASSETS {
+            let text = String::from_utf8_lossy(asset.body);
+            for banned in [
+                "http://",
+                "https://",
+                "//cdn",
+                "fonts.googleapis",
+                "@import",
+            ] {
+                // The SVG namespace is the only absolute URL allowed.
+                let cleaned = text.replace("http://www.w3.org/2000/svg", "");
+                assert!(
+                    !cleaned.contains(banned),
+                    "{} references {banned}",
+                    asset.name
+                );
+            }
+        }
+        let html = pages::INDEX_HTML;
+        assert!(!html.contains("<script>"), "no inline scripts");
+        assert!(!html.contains("style="), "no inline styles");
+    }
+
+    #[tokio::test]
+    async fn account_api_needs_a_grant() {
+        let response = app(offline_state())
+            .oneshot(
+                Request::get("/api/account/passkeys")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
 }
