@@ -1,6 +1,6 @@
-//! Short-lived state kept in memory only: pending passkey ceremonies and
-//! account-page grants. Nothing here is written to disk or the database, and
-//! a restart simply forgets it.
+//! Short-lived state kept in memory only: pending passkey ceremonies,
+//! account-page grants, login codes and access tokens. Nothing here is
+//! written to disk or the database, and a restart simply forgets it.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -38,6 +38,19 @@ impl<T: Clone> Expiring<T> {
     }
 
     pub fn insert_at(&self, value: T, now: Instant) -> Result<[u8; 32], Full> {
+        let mut key = [0u8; 32];
+        OsRng.fill_bytes(&mut key);
+        self.insert_keyed_at(key, value, now)?;
+        Ok(key)
+    }
+
+    /// Stores `value` under a key the caller chose, such as the hash of a
+    /// secret handed out elsewhere. The key must be unguessable.
+    pub fn insert_keyed(&self, key: [u8; 32], value: T) -> Result<(), Full> {
+        self.insert_keyed_at(key, value, Instant::now()).map(|_| ())
+    }
+
+    fn insert_keyed_at(&self, key: [u8; 32], value: T, now: Instant) -> Result<[u8; 32], Full> {
         let mut entries = self.entries.lock().unwrap();
         if entries.len() >= self.capacity {
             entries.retain(|_, (expires, _)| *expires > now);
@@ -45,8 +58,6 @@ impl<T: Clone> Expiring<T> {
                 return Err(Full);
             }
         }
-        let mut key = [0u8; 32];
-        OsRng.fill_bytes(&mut key);
         entries.insert(key, (now + self.ttl, value));
         Ok(key)
     }
