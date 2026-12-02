@@ -80,18 +80,25 @@ cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/c
 
 ## Deploying
 
-Minty Auth runs as a Docker container on arm64 (Raspberry Pi) or amd64,
-with PostgreSQL, behind a Cloudflare Tunnel. The step-by-step guide, from a
-blank Pi to backups and upgrades, is in
-[docs/deployment.md](docs/deployment.md). The Compose file and backup script
-are in [deploy/](deploy).
+Minty Auth is one Docker Compose file: PostgreSQL and Minty Auth, with
+secrets created on first start. On any Linux server with Docker (amd64 or
+arm64):
+
+```sh
+echo "MINTY_DOMAIN=auth.example.com" > .env
+docker compose up -d
+```
+
+then point your HTTPS reverse proxy at `127.0.0.1:8080`. The full guide,
+including reverse proxy examples, backups and upgrades, is
+[docs/deployment.md](docs/deployment.md).
 
 ## Roadmap
 
 1. Repo basics: license, privacy page, CI (this milestone)
 2. Passkey core: sign-up, sign-in and passkey management
 3. OIDC provider endpoints, per-site `sub`, admin tool for adding sites
-4. Deployment: multi-arch Docker image, Compose with PostgreSQL, Cloudflare Tunnel, backups
+4. Deployment: multi-arch Docker image, single Compose file, backups
 5. Demo site and integration guide
 6. Hardening and an external security review
 
