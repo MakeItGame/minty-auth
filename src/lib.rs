@@ -15,6 +15,7 @@ pub mod webauthn;
 mod api;
 mod oidc;
 mod pages;
+pub use pages::DEFAULT_DISPLAY_NAME;
 
 #[cfg(test)]
 mod flow_tests;
@@ -63,6 +64,8 @@ pub struct Config {
     pub origin: String,
     /// The OpenID Connect issuer, normally the same as `origin`.
     pub issuer: String,
+    /// The name shown on pages and in passkey prompts.
+    pub display_name: String,
 }
 
 /// What a pending passkey ceremony is for.
@@ -101,6 +104,10 @@ pub struct AppState {
     pub(crate) codes: Expiring<CodeGrant>,
     /// Access tokens, keyed by the SHA-256 of the token.
     pub(crate) access_tokens: Expiring<AccessGrant>,
+    /// The name shown on pages and in passkey prompts.
+    pub(crate) display_name: String,
+    /// The page, filled in with `display_name` once at start-up.
+    pub(crate) index_html: String,
 }
 
 impl AppState {
@@ -114,6 +121,8 @@ impl AppState {
             keys,
             codes: Expiring::new(CODE_TTL, MAX_PENDING),
             access_tokens: Expiring::new(ACCESS_TOKEN_TTL, MAX_PENDING),
+            display_name: config.display_name.clone(),
+            index_html: pages::render_index(&config.display_name),
         }
     }
 }
@@ -237,6 +246,7 @@ mod tests {
             rp_id: "auth.example.com".into(),
             origin: "https://auth.example.com".into(),
             issuer: "https://auth.example.com".into(),
+            display_name: pages::DEFAULT_DISPLAY_NAME.into(),
         };
         Arc::new(AppState::new(pool, &config, Keys::random()))
     }
@@ -282,7 +292,11 @@ mod tests {
                 );
             }
         }
-        let html = pages::INDEX_HTML;
+        let html = pages::render_index("Minty Auth");
+        assert!(html.contains("MINTY<span class=\"brand-sep\">//</span>AUTH"));
+        assert!(!html.contains("{{"), "every placeholder is filled");
+        let html = pages::render_index("<b>\"x\"</b>");
+        assert!(!html.contains("<b>"), "the name is escaped");
         assert!(!html.contains("<script>"), "no inline scripts");
         assert!(!html.contains("style="), "no inline styles");
     }
