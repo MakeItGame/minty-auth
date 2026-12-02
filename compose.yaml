@@ -1,0 +1,115 @@
+# Minty Auth: everything in one Compose file.
+#
+#   echo "MINTY_DOMAIN=auth.example.com" > .env
+#   docker compose up -d
+#
+# This starts PostgreSQL and Minty Auth. Minty Auth listens on plain HTTP at
+# MINTY_PORT (default 127.0.0.1:8080); put your own HTTPS reverse proxy in
+# front of it (nginx, Nginx Proxy Manager, Caddy, Traefik...).
+#
+# On first start, the "init" service creates the per-site ID key and the
+# database password. Back up the per-site ID key straight away: see
+# docs/deployment.md.
+
+name: minty-auth
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+services:
+  # Creates the secrets on first start and fixes file ownership, then exits.
+  # It never replaces a secret that already exists.
+  init:
+    image: postgres:16-alpine
+    restart: "no"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        umask 077
+        random() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
+        if [ ! -s /secrets/hmac_key ]; then
+          random > /secrets/hmac_key
+          echo "init: created the per-site ID key. Back it up now (see docs/deployment.md)."
+        fi
+        if [ ! -s /secrets/db_password ]; then
+          random | tr -d '/+=' > /secrets/db_password
+        fi
+        printf 'db:5432:minty:minty:%s\n' "$$(cat /secrets/db_password)" > /secrets/pgpass
+        chown 65532:65532 /secrets/hmac_key /secrets/pgpass /keys
+        chown 70:70 /secrets/db_password
+        chmod 400 /secrets/hmac_key /secrets/db_password
+        chmod 600 /secrets/pgpass
+        chmod 711 /secrets
+        chmod 700 /keys
+    volumes:
+      - secrets:/secrets
+      - keys:/keys
+    logging: *logging
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: minty
+      POSTGRES_DB: minty
+      POSTGRES_PASSWORD_FILE: /run/minty/db_password
+    # Keep connection details out of PostgreSQL's own logs.
+    command: ["postgres", "-c", "log_connections=off", "-c", "log_disconnections=off", "-c", "log_hostname=off"]
+    volumes:
+      - db:/var/lib/postgresql/data
+      - secrets:/run/minty:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "minty", "-d", "minty"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  minty-auth:
+    image: ghcr.io/makeitgame/minty-auth:${MINTY_VERSION:-edge}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MINTY_RP_ID: ${MINTY_DOMAIN:?set MINTY_DOMAIN in .env, for example auth.example.com}
+      MINTY_ORIGIN: https://${MINTY_DOMAIN}
+      MINTY_LISTEN: 0.0.0.0:8080
+      DATABASE_URL: postgres://minty@db:5432/minty
+      PGPASSFILE: /run/minty/pgpass
+      MINTY_HMAC_KEY_FILE: /run/minty/hmac_key
+      MINTY_KEYS_DIR: /var/lib/minty-auth/keys
+    volumes:
+      - keys:/var/lib/minty-auth/keys
+      - secrets:/run/minty:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # Plain HTTP for your reverse proxy. Bound to localhost by default; set
+      # MINTY_PORT in .env to change it (see docs/deployment.md).
+      - "${MINTY_PORT:-127.0.0.1:8080}:8080"
+    networks: [backend, web]
+    logging: *logging
+
+volumes:
+  db:
+  keys:
+  secrets:
+
+networks:
+  # PostgreSQL and Minty Auth. No internet access.
+  backend:
+    internal: true
+  # Minty Auth's published port.
+  web: {}
