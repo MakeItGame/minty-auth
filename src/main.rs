@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use nullsign::admin::{self, Command};
 use nullsign::keys::Keys;
-use nullsign::{AppState, Config, app, db};
+use nullsign::{AppState, Config, DEFAULT_DISPLAY_NAME, app, db};
 
 fn env_or(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_string())
@@ -88,6 +88,12 @@ async fn serve(keys_dir: PathBuf) -> Result<(), String> {
     })?;
     let origin = env_or("NULLSIGN_ORIGIN", &format!("https://{rp_id}"));
     let issuer = env_or("NULLSIGN_ISSUER", &origin);
+    let display_name = env_or("NULLSIGN_DISPLAY_NAME", DEFAULT_DISPLAY_NAME)
+        .trim()
+        .to_string();
+    if display_name.is_empty() || display_name.chars().count() > 40 {
+        return Err("NULLSIGN_DISPLAY_NAME must be 1 to 40 characters".to_string());
+    }
     let hmac_file = std::env::var("NULLSIGN_HMAC_KEY_FILE").map_err(|_| {
         "NULLSIGN_HMAC_KEY_FILE must name the per-site ID key file. Create it once with \
          `openssl rand -base64 32 > hmac_key` and back it up offline."
@@ -102,6 +108,7 @@ async fn serve(keys_dir: PathBuf) -> Result<(), String> {
             rp_id,
             origin: origin.clone(),
             issuer: issuer.clone(),
+            display_name,
         },
         keys,
     ));

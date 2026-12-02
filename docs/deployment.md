@@ -59,7 +59,9 @@ Traefik or similar. Passkeys only work over HTTPS.
    NULLSIGN_PORT=127.0.0.1:8080
    ```
 
-   See [Choosing NULLSIGN_PORT](#choosing-nullsign_port) below.
+   See [Choosing NULLSIGN_PORT](#choosing-nullsign_port) below. Optionally set
+   `NULLSIGN_DISPLAY_NAME` to the name your visitors should see on the pages
+   and in passkey prompts (default `Nullsign`). You can change it any time.
 
 3. Start it:
 
