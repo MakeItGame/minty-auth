@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use minty_auth::admin::{self, Command};
-use minty_auth::keys::Keys;
-use minty_auth::{AppState, Config, app, db};
+use nullsign::admin::{self, Command};
+use nullsign::keys::Keys;
+use nullsign::{AppState, Config, app, db};
 
 fn env_or(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_string())
@@ -13,7 +13,8 @@ fn env_or(name: &str, default: &str) -> String {
 
 async fn connect() -> Result<sqlx::PgPool, String> {
     let database_url = std::env::var("DATABASE_URL").map_err(|_| {
-        "DATABASE_URL must point at PostgreSQL, like postgres://minty@localhost/minty".to_string()
+        "DATABASE_URL must point at PostgreSQL, like postgres://nullsign@localhost/nullsign"
+            .to_string()
     })?;
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(5)
@@ -41,7 +42,7 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let keys_dir = PathBuf::from(env_or("MINTY_KEYS_DIR", "keys"));
+    let keys_dir = PathBuf::from(env_or("NULLSIGN_KEYS_DIR", "keys"));
 
     if command == Command::Serve {
         return match serve(keys_dir).await {
@@ -77,14 +78,18 @@ async fn main() -> ExitCode {
 }
 
 async fn serve(keys_dir: PathBuf) -> Result<(), String> {
-    let addr: SocketAddr = env_or("MINTY_LISTEN", "127.0.0.1:8080")
+    let addr: SocketAddr = env_or("NULLSIGN_LISTEN", "127.0.0.1:8080")
         .parse()
-        .map_err(|_| "MINTY_LISTEN must be an address like 127.0.0.1:8080".to_string())?;
-    let rp_id = env_or("MINTY_RP_ID", "auth.minty.lu");
-    let origin = env_or("MINTY_ORIGIN", &format!("https://{rp_id}"));
-    let issuer = env_or("MINTY_ISSUER", &origin);
-    let hmac_file = std::env::var("MINTY_HMAC_KEY_FILE").map_err(|_| {
-        "MINTY_HMAC_KEY_FILE must name the per-site ID key file. Create it once with \
+        .map_err(|_| "NULLSIGN_LISTEN must be an address like 127.0.0.1:8080".to_string())?;
+    let rp_id = std::env::var("NULLSIGN_RP_ID").map_err(|_| {
+        "NULLSIGN_RP_ID must be the host name this service runs at, like auth.example.com. \
+         Never change it once people have passkeys."
+            .to_string()
+    })?;
+    let origin = env_or("NULLSIGN_ORIGIN", &format!("https://{rp_id}"));
+    let issuer = env_or("NULLSIGN_ISSUER", &origin);
+    let hmac_file = std::env::var("NULLSIGN_HMAC_KEY_FILE").map_err(|_| {
+        "NULLSIGN_HMAC_KEY_FILE must name the per-site ID key file. Create it once with \
          `openssl rand -base64 32 > hmac_key` and back it up offline."
             .to_string()
     })?;
@@ -107,7 +112,7 @@ async fn serve(keys_dir: PathBuf) -> Result<(), String> {
 
     // Log only the listen address and issuer: never client addresses or
     // request details.
-    println!("minty-auth listening on {addr} for {origin}, issuer {issuer}");
+    println!("nullsign listening on {addr} for {origin}, issuer {issuer}");
 
     axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown_signal())

@@ -1,10 +1,10 @@
 # Privacy commitments
 
-Minty Auth exists to prove that you are the same person as last time, and
+Nullsign exists to prove that you are the same person as last time, and
 nothing more. This page lists exactly what it keeps. Any change to it is made
 in public, in this repository.
 
-## What Minty Auth stores
+## What Nullsign stores
 
 | Record | What it contains | How long |
 | --- | --- | --- |
@@ -27,11 +27,11 @@ in the database, and are forgotten on restart:
   tab to manage your passkeys. The tab keeps it in memory too: no cookie, no
   browser storage, gone on reload.
 
-The name you give a passkey when you create it (such as "Minty personal")
-stays on your device and is never sent to Minty Auth. A nickname you set on
+The name you give a passkey when you create it (such as "Work laptop")
+stays on your device and is never sent to Nullsign. A nickname you set on
 the account page is stored, as listed above.
 
-## What Minty Auth never stores
+## What Nullsign never stores
 
 - Your IP address, in the database or in logs.
 - Your browser, operating system, language or screen details.
@@ -54,13 +54,14 @@ Application logs record only the event and the site, for example
 `authorize ok client=abc`. They never contain your account ID, your per-site ID or
 your IP address. Error reports are stripped of request headers and bodies.
 
-## What we can't control: Cloudflare
+## What we can't control: CDNs and tunnels
 
-Minty Auth runs on a home server and is reached through Cloudflare. Cloudflare
-handles the connection before it reaches Minty Auth, so **Cloudflare can see
+Some operators put Nullsign behind a CDN or tunnel such as Cloudflare. That
+service handles the connection before it reaches Nullsign, so **it can see
 your IP address and which site sent you to log in**, and keeps its own logs
-under its own [privacy policy](https://www.cloudflare.com/privacypolicy/).
-Minty Auth does not receive or store your IP address from Cloudflare.
+under its own privacy policy (for Cloudflare, its
+[privacy policy](https://www.cloudflare.com/privacypolicy/)). Nullsign does
+not receive or store your IP address from it.
 
 ## Losing your passkeys
 

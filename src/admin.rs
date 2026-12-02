@@ -1,5 +1,5 @@
 //! Operator commands, run as subcommands of the same binary, for example
-//! `minty-auth site add ...`. They are the only way to register sites.
+//! `nullsign site add ...`. They are the only way to register sites.
 
 use std::path::Path;
 
@@ -9,26 +9,26 @@ use crate::keys;
 use crate::sites::{self, Site};
 
 pub const USAGE: &str = "\
-Minty Auth
+Nullsign
 
 USAGE:
-    minty-auth [serve]                Start the server (the default)
-    minty-auth site add --name NAME --redirect-uri URI [--redirect-uri URI ...]
+    nullsign [serve]                Start the server (the default)
+    nullsign site add --name NAME --redirect-uri URI [--redirect-uri URI ...]
                         [--public] [--sector-id ID]
                                       Register a site and print its client ID
                                       and secret (the secret is shown once)
-    minty-auth site list              List registered sites
-    minty-auth site show CLIENT_ID    Show one site
-    minty-auth site set-redirect-uris CLIENT_ID --redirect-uri URI [...]
+    nullsign site list              List registered sites
+    nullsign site show CLIENT_ID    Show one site
+    nullsign site set-redirect-uris CLIENT_ID --redirect-uri URI [...]
                                       Replace a site's redirect URIs
-    minty-auth site new-secret CLIENT_ID
+    nullsign site new-secret CLIENT_ID
                                       Replace a site's secret (the old one stops
                                       working at once)
-    minty-auth site remove CLIENT_ID  Remove a site. Its users can no longer
+    nullsign site remove CLIENT_ID  Remove a site. Its users can no longer
                                       sign in there.
-    minty-auth rotate-signing-key     Add a new token-signing key to
-                                      MINTY_KEYS_DIR. Restart to start using it.
-    minty-auth help                   Show this text
+    nullsign rotate-signing-key     Add a new token-signing key to
+                                      NULLSIGN_KEYS_DIR. Restart to start using it.
+    nullsign help                   Show this text
 
 Site options:
     --public        For apps that can't keep a secret (single-page apps, mobile
@@ -39,8 +39,8 @@ Site options:
 
 ENVIRONMENT:
     DATABASE_URL         PostgreSQL connection string (site commands)
-    MINTY_KEYS_DIR       Token-signing key directory (default: keys)
-    MINTY_HMAC_KEY_FILE  Per-site ID key file (server only)
+    NULLSIGN_KEYS_DIR       Token-signing key directory (default: keys)
+    NULLSIGN_HMAC_KEY_FILE  Per-site ID key file (server only)
 ";
 
 /// A parsed admin command.
@@ -188,7 +188,7 @@ pub async fn run(
         Command::SiteList => {
             let sites = sites::list(db()?).await.map_err(db_error)?;
             if sites.is_empty() {
-                return Ok("No sites registered. Add one with `minty-auth site add`.\n".into());
+                return Ok("No sites registered. Add one with `nullsign site add`.\n".into());
             }
             Ok(sites.iter().map(describe).collect::<Vec<_>>().join("\n"))
         }
@@ -223,7 +223,7 @@ pub async fn run(
             match secret {
                 Some(secret) => out.push_str(&format!(
                     "  secret:     {secret}\n\nStore the secret in the site's configuration now. \
-                     It is not shown again and Minty Auth keeps only a hash.\n"
+                     It is not shown again and Nullsign keeps only a hash.\n"
                 )),
                 None => out.push_str("\nPublic site: no secret. It must use PKCE (S256).\n"),
             }

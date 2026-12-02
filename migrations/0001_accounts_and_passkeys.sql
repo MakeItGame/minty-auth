@@ -1,4 +1,4 @@
--- Minty Auth stores only what PRIVACY.md lists. Do not add columns here
+-- Nullsign stores only what PRIVACY.md lists. Do not add columns here
 -- without updating PRIVACY.md and the schema test in src/db.rs.
 -- Dates are day precision on purpose: no timestamps on long-lived records.
 
