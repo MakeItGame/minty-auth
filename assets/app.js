@@ -11,8 +11,15 @@
   // visit at any other address (plain HTTP, a LAN IP, the proxy's own port) is
   // sent there before anything else runs.
   const ORIGIN = document.querySelector('meta[name="service-origin"]')?.content || '';
-  if (ORIGIN && ORIGIN !== location.origin && /^https?:\/\//.test(ORIGIN)) {
-    location.replace(ORIGIN + location.pathname + location.search + location.hash);
+  // The redirect must never loop: compare normalized origins (a trailing slash
+  // or upper-case letters in the setting must not count as a difference), and
+  // never go from HTTPS back to plain HTTP, which a CDN's "Always Use HTTPS"
+  // would bounce straight back.
+  let target = null;
+  try { target = /^https?:\/\//i.test(ORIGIN) ? new URL(ORIGIN).origin : null; } catch (_) { target = null; }
+  const downgrade = target && location.protocol === 'https:' && target.startsWith('http:');
+  if (target && target !== location.origin && !downgrade) {
+    location.replace(target + location.pathname + location.search + location.hash);
     return;
   }
   const GRANT_MS = 10 * 60 * 1000;
