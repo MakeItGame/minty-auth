@@ -470,7 +470,9 @@ dialog p { margin: 0; }
 
 .foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  text-align: center;
   gap: .6rem;
   padding: 1rem 1rem 1.6rem;
   font-size: .85rem;
@@ -482,6 +484,8 @@ dialog p { margin: 0; }
 @media (max-width: 480px) {
   .card { padding: 1.6rem 1.2rem 1.4rem; }
   .actions .btn { flex: 1 1 100%; }
+  .foot { flex-direction: column; gap: .3rem; }
+  .foot-sep { display: none; }
 }
 
 /* ---------- Less motion when asked ---------- */

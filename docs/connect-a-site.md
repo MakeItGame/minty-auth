@@ -34,7 +34,9 @@ Read this first, because it shapes your user model.
 
 ## Step 1: get your site registered
 
-Sites are added by the Nullsign operator only. Send them:
+Sites are added by the Nullsign operator only. If the operator has set a
+contact, it is linked in the footer of their Nullsign pages ("Want this
+sign-in on your site?"). Send them:
 
 1. **Your site's name**, as people should see it on the sign-in page, for
    example `Example Blog`.

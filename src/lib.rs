@@ -15,7 +15,7 @@ pub mod webauthn;
 mod api;
 mod oidc;
 mod pages;
-pub use pages::DEFAULT_DISPLAY_NAME;
+pub use pages::{Contact, DEFAULT_DISPLAY_NAME};
 
 #[cfg(test)]
 mod flow_tests;
@@ -66,6 +66,8 @@ pub struct Config {
     pub issuer: String,
     /// The name shown on pages and in passkey prompts.
     pub display_name: String,
+    /// How site owners can ask to have their site added, shown in the footer.
+    pub contact: Option<pages::Contact>,
 }
 
 /// What a pending passkey ceremony is for.
@@ -125,6 +127,7 @@ impl AppState {
             index_html: pages::render_index(
                 &config.display_name,
                 config.origin.trim_end_matches('/'),
+                config.contact.as_ref(),
             ),
         }
     }
@@ -250,6 +253,7 @@ mod tests {
             origin: "https://auth.example.com".into(),
             issuer: "https://auth.example.com".into(),
             display_name: pages::DEFAULT_DISPLAY_NAME.into(),
+            contact: None,
         };
         Arc::new(AppState::new(pool, &config, Keys::random()))
     }
@@ -295,7 +299,7 @@ mod tests {
                 );
             }
         }
-        let html = pages::render_index("Minty Auth", "https://auth.example.com");
+        let html = pages::render_index("Minty Auth", "https://auth.example.com", None);
         assert!(html.contains("MINTY<span class=\"brand-sep\">//</span>AUTH"));
         assert!(!html.contains("{{"), "every placeholder is filled");
         assert!(
@@ -306,7 +310,19 @@ mod tests {
             html.contains(r#"<meta name="service-origin" content="https://auth.example.com">"#),
             "the page knows the origin passkeys are bound to"
         );
-        let html = pages::render_index("<b>\"x\"</b>", "https://auth.example.com");
+        assert!(
+            !html.contains("Want this sign-in"),
+            "no contact line unless set"
+        );
+        let contact = pages::Contact::parse("ops@example.com").unwrap();
+        let html = pages::render_index("Minty Auth", "https://auth.example.com", contact.as_ref());
+        assert!(
+            html.contains(
+                r#"<a href="mailto:ops@example.com" rel="noreferrer">ops@example.com</a>"#
+            )
+        );
+        assert!(!html.contains("{{"), "every placeholder is filled");
+        let html = pages::render_index("<b>\"x\"</b>", "https://auth.example.com", None);
         assert!(!html.contains("<b>"), "the name is escaped");
         assert!(!html.contains("<script>"), "no inline scripts");
         assert!(!html.contains("style="), "no inline styles");

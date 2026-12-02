@@ -86,6 +86,11 @@ All data lives in Docker volumes: `db`, `keys` (token-signing keys) and
    `NULLSIGN_DISPLAY_NAME` to the name your visitors should see on the pages
    and in passkey prompts (default `Nullsign`). You can change it any time.
 
+   Optionally set `NULLSIGN_CONTACT` to an email address or an `https://`
+   page where website owners can ask you to add their site, for example
+   `NULLSIGN_CONTACT=admin@example.com`. The footer then shows "Want this
+   sign-in on your site?" with a link to it. Leave it out to show nothing.
+
 3. Start it:
 
    ```sh
