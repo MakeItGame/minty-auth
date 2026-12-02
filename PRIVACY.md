@@ -15,6 +15,16 @@ in public, in this repository.
 
 That is all. There is no session record: every login asks for your passkey.
 
+Two things are held briefly in the server's memory only, never on disk or in
+the database, and are forgotten on restart: a pending passkey prompt (2
+minutes, used once), and, after you sign in on the account page, a 10-minute
+permission for that open tab to manage your passkeys. The tab keeps it in
+memory too: no cookie, no browser storage, gone on reload.
+
+The name you give a passkey when you create it (such as "Minty personal")
+stays on your device and is never sent to Minty Auth. A nickname you set on
+the account page is stored, as listed above.
+
 ## What Minty Auth never stores
 
 - Your IP address, in the database or in logs.

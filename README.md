@@ -43,8 +43,28 @@ Minty Auth is written in Rust and uses PostgreSQL.
 
 ```sh
 cargo build
-cargo test
+cargo test   # database tests run when DATABASE_URL is set, and are skipped otherwise
 ```
+
+To try it locally, point it at a PostgreSQL database and run it on
+`localhost`, which browsers treat as a secure origin for passkeys:
+
+```sh
+docker run -d --name minty-db -e POSTGRES_USER=minty -e POSTGRES_PASSWORD=minty \
+  -e POSTGRES_DB=minty -p 5432:5432 postgres:16
+DATABASE_URL=postgres://minty:minty@localhost/minty \
+MINTY_RP_ID=localhost MINTY_ORIGIN=http://localhost:8080 \
+cargo run
+```
+
+Then open <http://localhost:8080>. Migrations run on start-up.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | (required) | PostgreSQL connection string |
+| `MINTY_RP_ID` | `auth.minty.lu` | WebAuthn RP ID. Never change it once users exist. |
+| `MINTY_ORIGIN` | `https://<MINTY_RP_ID>` | The origin pages are served from |
+| `MINTY_LISTEN` | `127.0.0.1:8080` | Listen address |
 
 It is deployed as a Docker container on arm64 (Raspberry Pi) behind
 Cloudflare. Deployment files will be added in a later milestone.
