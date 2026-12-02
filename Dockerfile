@@ -15,7 +15,8 @@ FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-bookworm AS build
 ARG TARGETARCH
 WORKDIR /src
 
-# Install a C linker for the target architecture and tell Cargo to use it.
+# Install a C linker and C library for the target architecture and tell
+# Cargo to use them.
 RUN set -eux; \
     case "$TARGETARCH" in \
       arm64) triple=aarch64-unknown-linux-gnu; gcc=gcc-aarch64-linux-gnu; linker=aarch64-linux-gnu-gcc ;; \
@@ -23,7 +24,7 @@ RUN set -eux; \
       *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
     apt-get update; \
-    apt-get install -y --no-install-recommends "$gcc"; \
+    apt-get install -y --no-install-recommends "$gcc" "libc6-dev-$TARGETARCH-cross"; \
     rm -rf /var/lib/apt/lists/*; \
     rustup target add "$triple"; \
     echo "$triple" > /target-triple; \
