@@ -1,0 +1,70 @@
+# Minty Auth
+
+Minty Auth is a single sign-on service that lets websites log people in with
+**passkeys only** (FIDO2 / WebAuthn) and that **does not collect metadata**
+about the people using it.
+
+It runs at `https://auth.minty.lu` and speaks standard
+[OpenID Connect](https://openid.net/connect/), so a site can integrate it with
+an ordinary OIDC library.
+
+> Status: early development. Nothing here is ready for real users yet.
+
+## What makes it different
+
+- **Passkeys are the only way in.** No passwords, email links or SMS codes.
+- **No profile data.** The only scope is `openid`. There is no email, name or
+  phone claim to request, because Minty Auth never asks for them.
+- **A different user ID for every site.** Each site receives its own `sub`,
+  so two sites cannot link a person by comparing IDs.
+- **Nothing that identifies or locates you is stored.** No IP addresses, no
+  browser details, no authenticator make or model, no login history.
+- **No recovery backdoor.** If you lose every passkey, the account is gone.
+  Register a second passkey on another device.
+
+The full list of what is and isn't stored is in [PRIVACY.md](PRIVACY.md), and
+the design is summarized in [docs/design.md](docs/design.md).
+
+## For site owners
+
+Sites are added by the operator only, to keep bad actors out. Once registered,
+point your OIDC library at the discovery document:
+
+```
+https://auth.minty.lu/.well-known/openid-configuration
+```
+
+Use the authorization code flow with PKCE (S256). Expect only `sub` in the ID
+token, and keep your own session after login.
+
+## Building
+
+Minty Auth is written in Rust and uses PostgreSQL.
+
+```sh
+cargo build
+cargo test
+```
+
+It is deployed as a Docker container on arm64 (Raspberry Pi) behind
+Cloudflare. Deployment files will be added in a later milestone.
+
+## Roadmap
+
+1. Repo basics: license, privacy page, CI (this milestone)
+2. Passkey core: sign-up, sign-in and passkey management
+3. OIDC provider endpoints, per-site `sub`, admin tool for adding sites
+4. Deployment: multi-arch Docker image, Compose with PostgreSQL, Cloudflare Tunnel, backups
+5. Demo site and integration guide
+6. Hardening and an external security review
+
+## Security
+
+Please report vulnerabilities privately, as described in
+[SECURITY.md](SECURITY.md).
+
+## License
+
+Minty Auth is free software under the
+[GNU Affero General Public License v3.0](LICENSE). If you run a modified
+version as a service, you must offer its source code to its users.
