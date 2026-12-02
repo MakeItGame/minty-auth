@@ -4,7 +4,7 @@
 //! What a site gets is deliberately small: one ID token with a per-site
 //! `sub`, and a 5-minute access token that only works at UserInfo, which
 //! returns the same `sub`. There are no refresh tokens, no consent screen
-//! and no Minty session: every sign-in asks for a passkey.
+//! and no Nullsign session: every sign-in asks for a passkey.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -90,8 +90,8 @@ pub async fn discovery(State(state): Shared) -> Json<Value> {
         "request_parameter_supported": false,
         "request_uri_parameter_supported": false,
         "authorization_response_iss_parameter_supported": true,
-        "service_documentation": "https://github.com/MakeItGame/minty-auth/blob/main/docs/connect-a-site.md",
-        "op_policy_uri": "https://github.com/MakeItGame/minty-auth/blob/main/PRIVACY.md",
+        "service_documentation": "https://github.com/MakeItGame/nullsign/blob/main/docs/connect-a-site.md",
+        "op_policy_uri": "https://github.com/MakeItGame/nullsign/blob/main/PRIVACY.md",
     }))
 }
 
@@ -116,7 +116,7 @@ pub(crate) struct AuthRequest {
 #[derive(Debug)]
 pub(crate) enum Rejection {
     /// The site or redirect address can't be trusted, so the error is shown
-    /// on the Minty page and the browser is not sent anywhere.
+    /// on the Nullsign page and the browser is not sent anywhere.
     Show(&'static str),
     /// The request is from a known site but is wrong: the browser goes back
     /// to the site with an OAuth error.
@@ -269,10 +269,10 @@ pub(crate) async fn check_request(state: &AppState, query: &str) -> Result<Check
     }
     let prompts: Vec<&str> = get("prompt").unwrap_or("").split(' ').collect();
     if prompts.contains(&"none") {
-        // There is no Minty session, so a silent sign-in is never possible.
+        // There is no Nullsign session, so a silent sign-in is never possible.
         return Err(fail(
             "login_required",
-            "Minty Auth has no session: every sign-in needs a passkey",
+            "Nullsign has no session: every sign-in needs a passkey",
         ));
     }
 
@@ -527,7 +527,7 @@ impl IntoResponse for OAuthError {
         if self.basic_challenge {
             response.headers_mut().insert(
                 header::WWW_AUTHENTICATE,
-                HeaderValue::from_static("Basic realm=\"minty-auth\""),
+                HeaderValue::from_static("Basic realm=\"nullsign\""),
             );
         }
         response
@@ -841,14 +841,14 @@ mod tests {
     #[test]
     fn redirects_keep_existing_query_and_add_iss() {
         let url = back_to_site(
-            "https://auth.minty.lu",
+            "https://auth.example.com",
             "https://shop.example/cb?x=1",
             Some("a b&c"),
             &[("code", "abc")],
         );
         assert_eq!(
             url,
-            "https://shop.example/cb?x=1&code=abc&state=a+b%26c&iss=https%3A%2F%2Fauth.minty.lu"
+            "https://shop.example/cb?x=1&code=abc&state=a+b%26c&iss=https%3A%2F%2Fauth.example.com"
         );
     }
 }

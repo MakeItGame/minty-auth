@@ -234,7 +234,7 @@ mod tests {
     fn redirect_uris_must_be_https_or_localhost() {
         for good in [
             "https://example.com/callback",
-            "https://example.com/auth/callback?from=minty",
+            "https://example.com/auth/callback?from=nullsign",
             "http://localhost:3000/callback",
             "http://127.0.0.1:8000/cb",
             "http://[::1]:8000/cb",

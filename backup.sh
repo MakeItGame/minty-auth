@@ -1,9 +1,9 @@
 #!/bin/sh
-# Encrypted backup of Minty Auth: the database, the token-signing keys and the
+# Encrypted backup of Nullsign: the database, the token-signing keys and the
 # secrets (including the per-site ID key). Keep this file next to compose.yaml
 # and run it as root from cron, for example daily at 03:30:
 #
-#   30 3 * * * /opt/minty-auth/backup.sh
+#   30 3 * * * /opt/nullsign/backup.sh
 #
 # Backups are encrypted to an age public key (BACKUP_AGE_RECIPIENT in .env).
 # Keep the matching private key off this server, so a stolen server or backup
@@ -29,11 +29,11 @@ command -v age >/dev/null || { echo "backup: install age first (apt install age)
 umask 077
 mkdir -p "$BACKUP_DIR"
 day=$(date +%Y-%m-%d)
-db_out="$BACKUP_DIR/minty-auth-db-$day.dump.age"
-keys_out="$BACKUP_DIR/minty-auth-keys-$day.tar.age"
+db_out="$BACKUP_DIR/nullsign-db-$day.dump.age"
+keys_out="$BACKUP_DIR/nullsign-keys-$day.tar.age"
 
 # Database, in PostgreSQL's compressed custom format (restore with pg_restore).
-docker compose exec -T db pg_dump -U minty -d minty --format=custom \
+docker compose exec -T db pg_dump -U nullsign -d nullsign --format=custom \
     | age -r "$RECIPIENT" > "$db_out.tmp"
 mv "$db_out.tmp" "$db_out"
 
@@ -43,6 +43,6 @@ docker compose run --rm --no-deps -T --entrypoint tar init -C / -cf - keys secre
 mv "$keys_out.tmp" "$keys_out"
 
 # Drop old backups.
-find "$BACKUP_DIR" -name 'minty-auth-*.age' -type f -mtime +"$KEEP_DAYS" -delete
+find "$BACKUP_DIR" -name 'nullsign-*.age' -type f -mtime +"$KEEP_DAYS" -delete
 
 echo "backup: wrote $db_out and $keys_out"

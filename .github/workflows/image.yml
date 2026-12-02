@@ -1,7 +1,7 @@
 name: Container image
 
 # Builds the arm64 and amd64 image on every pull request, and publishes it to
-# GitHub Container Registry (ghcr.io/makeitgame/minty-auth) from main and from
+# GitHub Container Registry (ghcr.io/makeitgame/nullsign) from main and from
 # version tags. Tags published:
 #   edge          latest commit on main
 #   sha-<commit>  every published commit

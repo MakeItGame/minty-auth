@@ -1,10 +1,10 @@
 //! The two kinds of server keys, both kept outside the database:
 //!
-//! - The **per-site ID key** (`MINTY_HMAC_KEY_FILE`): 32 bytes that turn an
+//! - The **per-site ID key** (`NULLSIGN_HMAC_KEY_FILE`): 32 bytes that turn an
 //!   account and a site into that site's user ID. Generated once by the
 //!   operator, backed up offline and never rotated: losing or changing it
 //!   gives everyone a new ID at every site.
-//! - The **token-signing keys** (`MINTY_KEYS_DIR`): ES256 keys for ID tokens.
+//! - The **token-signing keys** (`NULLSIGN_KEYS_DIR`): ES256 keys for ID tokens.
 //!   Every key in the directory is published at the JWKS endpoint and the
 //!   newest one signs. They can be rotated at any time.
 
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn key_directory_round_trip_and_rotation() {
         let dir =
-            std::env::temp_dir().join(format!("minty-keys-{}", hex(&rand::random::<[u8; 8]>())));
+            std::env::temp_dir().join(format!("nullsign-keys-{}", hex(&rand::random::<[u8; 8]>())));
         let hmac_file = dir.join("hmac_key");
         fs::create_dir_all(&dir).unwrap();
         fs::write(&hmac_file, STANDARD.encode([9u8; 32])).unwrap();

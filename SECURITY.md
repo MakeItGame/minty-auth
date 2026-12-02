@@ -1,6 +1,6 @@
 # Security policy
 
-Minty Auth is an authentication service, so security reports are very welcome.
+Nullsign is an authentication service, so security reports are very welcome.
 
 Please **do not open a public issue** for a vulnerability. Instead, report it
 privately through GitHub:

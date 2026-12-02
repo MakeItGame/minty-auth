@@ -1,4 +1,4 @@
-//! Minty Auth: passkey-only single sign-on that collects no metadata.
+//! Nullsign: passkey-only single sign-on that collects no metadata.
 //!
 //! This crate serves the OpenID Connect provider, the sign-up, sign-in and
 //! account pages, and the JSON API behind them. There are no cookies.
@@ -57,9 +57,9 @@ const MAX_BODY_BYTES: usize = 64 * 1024;
 /// Settings read from the environment at start-up.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// WebAuthn RP ID, a bare host such as `auth.minty.lu`.
+    /// WebAuthn RP ID, a bare host such as `auth.example.com`.
     pub rp_id: String,
-    /// The origin pages are served from, such as `https://auth.minty.lu`.
+    /// The origin pages are served from, such as `https://auth.example.com`.
     pub origin: String,
     /// The OpenID Connect issuer, normally the same as `origin`.
     pub issuer: String,
@@ -234,9 +234,9 @@ mod tests {
             .connect_lazy("postgres://unused@127.0.0.1:1/unused")
             .unwrap();
         let config = Config {
-            rp_id: "auth.minty.lu".into(),
-            origin: "https://auth.minty.lu".into(),
-            issuer: "https://auth.minty.lu".into(),
+            rp_id: "auth.example.com".into(),
+            origin: "https://auth.example.com".into(),
+            issuer: "https://auth.example.com".into(),
         };
         Arc::new(AppState::new(pool, &config, Keys::random()))
     }
