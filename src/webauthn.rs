@@ -1,6 +1,6 @@
 //! WebAuthn verification for passkey registration and sign-in.
 //!
-//! Only what Minty Auth needs is implemented: attestation `none` (attestation
+//! Only what Nullsign needs is implemented: attestation `none` (attestation
 //! statements are ignored and never stored), discoverable credentials, user
 //! verification always required, and the ES256, EdDSA and RS256 algorithms.
 //! The cryptography itself comes from the RustCrypto crates.
@@ -75,7 +75,7 @@ impl Error {
     }
 }
 
-/// The relying party: Minty Auth itself.
+/// The relying party: Nullsign itself.
 #[derive(Debug, Clone)]
 pub struct RelyingParty {
     rp_id: String,
@@ -120,8 +120,8 @@ struct ClientData {
 }
 
 impl RelyingParty {
-    /// `rp_id` is a bare host such as `auth.minty.lu`; `origin` is the full
-    /// origin pages are served from, such as `https://auth.minty.lu`.
+    /// `rp_id` is a bare host such as `auth.example.com`; `origin` is the full
+    /// origin pages are served from, such as `https://auth.example.com`.
     pub fn new(rp_id: &str, origin: &str) -> Self {
         Self {
             rp_id: rp_id.to_string(),
@@ -469,8 +469,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::testauth::{Algorithm, SoftAuthenticator};
 
-    const ORIGIN: &str = "https://auth.minty.lu";
-    const RP_ID: &str = "auth.minty.lu";
+    const ORIGIN: &str = "https://auth.example.com";
+    const RP_ID: &str = "auth.example.com";
 
     fn rp() -> RelyingParty {
         RelyingParty::new(RP_ID, ORIGIN)
