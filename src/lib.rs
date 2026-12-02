@@ -296,6 +296,10 @@ mod tests {
         assert!(html.contains("MINTY<span class=\"brand-sep\">//</span>AUTH"));
         assert!(!html.contains("{{"), "every placeholder is filled");
         assert!(
+            html.contains(r#"<script src="/static/app.js?v="#),
+            "assets are cache-busted by content hash"
+        );
+        assert!(
             html.contains(r#"<meta name="service-origin" content="https://auth.example.com">"#),
             "the page knows the origin passkeys are bound to"
         );
