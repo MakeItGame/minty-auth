@@ -1,13 +1,46 @@
 //! The HTML page and its static assets, compiled into the binary so nothing
 //! is loaded from anywhere else.
 
+use std::sync::Arc;
+
 use axum::{
-    extract::Path,
+    extract::{Path, State},
     http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 
+use crate::AppState;
+
+/// The page template. `{{name}}`, `{{name_upper}}` and `{{wordmark}}` are
+/// filled in once at start-up by [`render_index`].
 pub const INDEX_HTML: &str = include_str!("../assets/index.html");
+
+/// The name shown when the operator doesn't set `NULLSIGN_DISPLAY_NAME`.
+pub const DEFAULT_DISPLAY_NAME: &str = "Nullsign";
+
+/// Fills the page template with the display name the operator chose.
+pub fn render_index(display_name: &str) -> String {
+    let name = escape(display_name);
+    let upper = escape(&display_name.to_uppercase());
+    // "Minty Auth" becomes MINTY//AUTH; the default becomes NULL//SIGN.
+    let wordmark = if display_name == DEFAULT_DISPLAY_NAME {
+        "NULL<span class=\"brand-sep\">//</span>SIGN".to_string()
+    } else {
+        upper.replacen(' ', "<span class=\"brand-sep\">//</span>", 1)
+    };
+    INDEX_HTML
+        .replace("{{wordmark}}", &wordmark)
+        .replace("{{name_upper}}", &upper)
+        .replace("{{name}}", &name)
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
 
 pub struct Asset {
     pub name: &'static str,
@@ -34,8 +67,8 @@ pub const ASSETS: &[Asset] = &[
 ];
 
 /// Every page path serves the same document; the script picks the view.
-pub async fn index() -> Response {
-    let mut response = Html(INDEX_HTML).into_response();
+pub async fn index(State(state): State<Arc<AppState>>) -> Response {
+    let mut response = Html(state.index_html.clone()).into_response();
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));

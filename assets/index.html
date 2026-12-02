@@ -6,7 +6,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <meta name="referrer" content="no-referrer">
-<title>Nullsign</title>
+<title>{{name}}</title>
+<meta name="service-name" content="{{name}}">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
@@ -26,7 +27,7 @@
       <path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <path d="M11 21V11l10 10V11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <span class="brand-name">NULL<span class="brand-sep">//</span>SIGN</span>
+    <span class="brand-name">{{wordmark}}</span>
   </a>
 </header>
 
@@ -45,7 +46,7 @@
   <section class="card view" id="view-home" aria-labelledby="home-title" hidden>
     <p class="kicker">Passkey-only sign-in</p>
     <h1 id="home-title">Prove it's you.<br><span class="accent">Nothing else.</span></h1>
-    <p class="lede">No passwords, no email, no tracking. Nullsign remembers a public key and nothing about who you are or where you go.</p>
+    <p class="lede">No passwords, no email, no tracking. {{name}} remembers a public key and nothing about who you are or where you go.</p>
     <div class="actions">
       <a class="btn primary" href="/signup" data-nav>Create account</a>
       <a class="btn" href="/account" data-nav>Manage passkeys</a>
@@ -63,7 +64,7 @@
     <p class="lede">Your device creates a passkey and unlocks it with your fingerprint, face or PIN. We never see any of that.</p>
     <form id="signup-form" class="stack">
       <label for="signup-label">Name for this passkey on your device <span class="muted">(optional, never sent to us)</span></label>
-      <input id="signup-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Nullsign">
+      <input id="signup-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="{{name}}">
       <button class="btn primary wide" type="submit">Create passkey</button>
     </form>
     <p class="fine">There is no password reset and no recovery email. If you lose every passkey, the account is gone, so add a second one afterwards.</p>
@@ -90,7 +91,7 @@
     <ul class="passkeys" id="passkey-list" aria-label="Passkeys"></ul>
     <form id="add-form" class="stack add">
       <label for="add-label">Name for the new passkey on its device <span class="muted">(optional, never sent to us)</span></label>
-      <input id="add-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Nullsign">
+      <input id="add-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="{{name}}">
       <button class="btn primary wide" type="submit">Add a passkey</button>
     </form>
     <p class="fine">This page forgets you after 10 minutes or when you reload it. Nothing is kept in your browser.</p>
@@ -107,7 +108,7 @@
       <p class="kicker">Sign in to</p>
       <h1 id="authorize-title"><span class="accent" id="authorize-site"></span></h1>
       <div class="handoff" aria-hidden="true">
-        <span class="handoff-node">NULLSIGN</span>
+        <span class="handoff-node">{{name_upper}}</span>
         <span class="handoff-beam"></span>
         <span class="handoff-node" id="authorize-host-beam"></span>
       </div>
@@ -117,13 +118,13 @@
         <form id="authorize-signin-form" class="stack">
           <button class="btn primary wide" type="submit">Continue with a passkey</button>
         </form>
-        <p class="fine">New to Nullsign? <button class="linkish" type="button" id="authorize-to-signup">Create an account</button> in one tap.</p>
+        <p class="fine">New to {{name}}? <button class="linkish" type="button" id="authorize-to-signup">Create an account</button> in one tap.</p>
       </div>
 
       <div id="authorize-signup" hidden>
         <form id="authorize-signup-form" class="stack">
           <label for="authorize-label">Name for this passkey on your device <span class="muted">(optional, never sent to us)</span></label>
-          <input id="authorize-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Nullsign">
+          <input id="authorize-label" name="label" maxlength="64" autocomplete="off" spellcheck="false" placeholder="{{name}}">
           <button class="btn primary wide" type="submit">Create passkey and continue</button>
         </form>
         <p class="fine">There is no password reset and no recovery email. Add a second passkey later at <a href="/account" target="_blank" rel="noopener">your account page</a>. Already have a passkey? <button class="linkish" type="button" id="authorize-to-signin">Sign in instead</button>.</p>
@@ -146,7 +147,7 @@
 <footer class="foot">
   <a href="https://github.com/MakeItGame/nullsign/blob/main/PRIVACY.md" rel="noreferrer">Privacy</a>
   <span aria-hidden="true">·</span>
-  <a href="https://github.com/MakeItGame/nullsign" rel="noreferrer">Source code (AGPL-3.0)</a>
+  <span>Runs on <a href="https://github.com/MakeItGame/nullsign" rel="noreferrer">Nullsign</a>, created by Minty (AGPL-3.0)</span>
 </footer>
 
 <template id="passkey-item">

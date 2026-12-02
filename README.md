@@ -78,6 +78,7 @@ cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/c
 | `NULLSIGN_ISSUER` | `NULLSIGN_ORIGIN` | OpenID Connect issuer |
 | `NULLSIGN_ORIGIN` | `https://<NULLSIGN_RP_ID>` | The origin pages are served from |
 | `NULLSIGN_LISTEN` | `127.0.0.1:8080` | Listen address |
+| `NULLSIGN_DISPLAY_NAME` | `Nullsign` | Name shown on the pages and in passkey prompts, up to 40 characters. Safe to change. |
 
 ## Deploying
 
@@ -108,7 +109,13 @@ including reverse proxy examples, backups and upgrades, is
 Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md).
 
+## Author
+
+Nullsign was created by Minty ([@MakeItGame](https://github.com/MakeItGame)).
+
 ## License
+
+Copyright (C) 2026 Minty
 
 Nullsign is free software under the
 [GNU Affero General Public License v3.0](LICENSE). If you run a modified
