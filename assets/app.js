@@ -16,11 +16,9 @@
     return;
   }
   const GRANT_MS = 10 * 60 * 1000;
-  const CONDITIONAL_RESTART_MS = 110 * 1000;
 
   let grant = null;
   let grantTimer = null;
-  let conditional = null;
   let busy = false;
 
   const $ = (id) => document.getElementById(id);
@@ -209,7 +207,6 @@
 
   function show(view) {
     for (const v of VIEWS) $('view-' + v).hidden = v !== view;
-    if (view !== 'signin') stopConditional();
     const heading = $('view-' + view).querySelector('h1');
     if (heading) document.title = heading.textContent.replace(/\s+/g, ' ').trim() + ' · ' + NAME;
   }
@@ -231,7 +228,6 @@
         loadPasskeys();
       } else {
         show('signin');
-        startConditional();
       }
     } else {
       show('home');
@@ -290,57 +286,11 @@
     say('Signed in.', 'ok');
   }
 
-  function stopConditional() {
-    if (conditional) {
-      clearTimeout(conditional.timer);
-      const abort = new Error('replaced');
-      abort.name = 'AbortError';
-      abort.quiet = true;
-      conditional.controller.abort(abort);
-      conditional = null;
-    }
-  }
-
-  // Passkey autofill: the browser offers Nullsign passkeys in the field's
-  // suggestions without a button press, where supported.
-  async function startConditional() {
-    stopConditional();
-    const PKC = window.PublicKeyCredential;
-    if (!passkeysSupported() || !PKC || typeof PKC.isConditionalMediationAvailable !== 'function') return;
-    let available = false;
-    try { available = await PKC.isConditionalMediationAvailable(); } catch (_) { /* no */ }
-    if (!available || currentView() !== 'signin') return;
-
-    const controller = new AbortController();
-    const mine = { controller, timer: null };
-    conditional = mine;
-    // Challenges expire after 2 minutes, so fetch a fresh one before then.
-    mine.timer = setTimeout(() => { if (conditional === mine) startConditional(); }, CONDITIONAL_RESTART_MS);
-    try {
-      const options = requestOptions(await api('/signin/start'));
-      const credential = await navigator.credentials.get({
-        publicKey: options,
-        mediation: 'conditional',
-        signal: controller.signal,
-      });
-      if (conditional !== mine) return;
-      stopConditional();
-      setOrb('waiting');
-      await finishSignIn(credential);
-    } catch (error) {
-      if (conditional === mine) {
-        stopConditional();
-        if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') fail(error);
-      }
-    }
-  }
-
   $('signin-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
     if (passkeyProblem()) return fail({ code: passkeyProblem() });
     const form = event.currentTarget;
-    stopConditional();
     lock(form, true);
     try {
       const options = requestOptions(await api('/signin/start'));
@@ -350,7 +300,6 @@
       await finishSignIn(credential);
     } catch (error) {
       fail(error);
-      if (currentView() === 'signin') startConditional();
     } finally {
       lock(form, false);
     }
