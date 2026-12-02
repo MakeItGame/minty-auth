@@ -1,8 +1,16 @@
 # Deploying Nullsign
 
 Nullsign ships as one Docker Compose file. On any Linux server with Docker,
-you set your domain, run `docker compose up -d`, and point your HTTPS reverse
-proxy at it.
+you set your domain and run `docker compose up -d`. HTTPS comes either from
+the Caddy server bundled in the same file, or from a reverse proxy you
+already run.
+
+Passkeys only work over HTTPS, so pick one:
+
+| Your server | Use |
+| --- | --- |
+| Plain server, nothing else listening on ports 80 and 443 | [Built-in HTTPS](#option-a-built-in-https): one extra line in `.env` |
+| Already runs nginx, Nginx Proxy Manager, Traefik, Caddy or similar | [Your own reverse proxy](#option-b-your-own-reverse-proxy) |
 
 ## What you get
 
@@ -12,15 +20,15 @@ proxy at it.
 - **`nullsign`**: the service itself, listening on plain HTTP at
   `NULLSIGN_PORT` (default `127.0.0.1:8080`) for your reverse proxy. It runs as
   a non-root user with a read-only filesystem.
+- **`caddy`** (only with built-in HTTPS): serves `https://<NULLSIGN_DOMAIN>`
+  on ports 80 and 443 with a free, automatically renewed Let's Encrypt
+  certificate. It keeps no access log.
 - **`init`**: runs before the others on every start, creates the secrets the
   first time (the per-site ID key and the database password), fixes file
   permissions, and exits. It never replaces a secret that already exists.
 
 All data lives in Docker volumes: `db`, `keys` (token-signing keys) and
 `secrets`. Database migrations run automatically when Nullsign starts.
-
-HTTPS is up to your reverse proxy: nginx, Nginx Proxy Manager, Caddy,
-Traefik or similar. Passkeys only work over HTTPS.
 
 ## Requirements
 
@@ -29,7 +37,9 @@ Traefik or similar. Passkeys only work over HTTPS.
 - A domain or subdomain for Nullsign, for example `auth.example.com`.
   **Choose it carefully.** Every passkey is bound to it, so it can never
   change once people have accounts.
-- A reverse proxy that serves that domain over HTTPS.
+- For built-in HTTPS: the domain's DNS record pointing at the server, and
+  ports 80 and 443 open to the internet. For your own proxy: a proxy that
+  serves the domain over HTTPS.
 - A correct clock (NTP). Login tokens are valid for minutes, so a wrong
   clock breaks sign-ins.
 
@@ -52,14 +62,27 @@ Traefik or similar. Passkeys only work over HTTPS.
    curl -fsSL $base/.env.example -o .env
    ```
 
-2. Edit `.env` (copy it from `.env.example` if you cloned). Set at least:
+2. Edit `.env` (copy it from `.env.example` if you cloned). Set your domain:
 
    ```sh
    NULLSIGN_DOMAIN=auth.example.com
+   ```
+
+   Then either turn on built-in HTTPS:
+
+   ```sh
+   COMPOSE_PROFILES=https
+   ```
+
+   or, if you have your own reverse proxy, leave that line out and set the
+   port it should forward to (see
+   [Choosing NULLSIGN_PORT](#choosing-nullsign_port)):
+
+   ```sh
    NULLSIGN_PORT=127.0.0.1:8080
    ```
 
-   See [Choosing NULLSIGN_PORT](#choosing-nullsign_port) below. Optionally set
+   Optionally set
    `NULLSIGN_DISPLAY_NAME` to the name your visitors should see on the pages
    and in passkey prompts (default `Nullsign`). You can change it any time.
 
@@ -72,7 +95,10 @@ Traefik or similar. Passkeys only work over HTTPS.
    ```
 
    `db` should be `healthy`, `init` `exited (0)`, and the log should end with
-   `nullsign listening on 0.0.0.0:8080 for https://auth.example.com`.
+   `nullsign listening on 0.0.0.0:8080 for https://auth.example.com`. With
+   built-in HTTPS, `caddy` should be running too; it gets the certificate
+   within a minute (`docker compose logs caddy` shows `certificate obtained
+   successfully`).
 
 4. **Back up the per-site ID key now.** Every site gets a different user ID
    for the same person, computed from this key. If it is lost, every user
@@ -87,7 +113,27 @@ Traefik or similar. Passkeys only work over HTTPS.
    that isn't this server. The nightly backups include it too, but this is
    the copy that survives if everything else is lost.
 
-## Reverse proxy
+## Option A: built-in HTTPS
+
+With `COMPOSE_PROFILES=https` in `.env`, that's it. Check:
+
+- The domain's DNS `A` (and `AAAA`, if you use IPv6) record points at this
+  server.
+- Ports 80 and 443 are open in your firewall or cloud provider's security
+  group. Port 80 is needed for Let's Encrypt and redirects to HTTPS.
+- Nothing else on the server uses ports 80 or 443.
+
+The bundled Caddy writes no access log, switches off its request error log
+(which would contain visitors' addresses), and removes `X-Forwarded-For` and
+`X-Real-IP` before passing requests on, so Nullsign never even receives the
+visitor's address. Certificates are kept in the `caddy_data` volume and renew
+by themselves.
+
+Nullsign is still also published on `NULLSIGN_PORT` (default
+`127.0.0.1:8080`, only reachable from the server itself), which is handy for
+checks. Nothing else needs to change.
+
+## Option B: your own reverse proxy
 
 Point your proxy at Nullsign's port over plain HTTP, serve
 `https://<NULLSIGN_DOMAIN>` with a valid certificate, and:
@@ -109,8 +155,13 @@ still a good idea where your proxy makes that easy.
 | Your proxy runs | Set `NULLSIGN_PORT` to | Proxy forwards to |
 | --- | --- | --- |
 | Directly on the host | `127.0.0.1:8080` (the default) | `http://127.0.0.1:8080` |
-| In Docker on the same host (for example Nginx Proxy Manager) | `172.17.0.1:8080` (Docker's bridge address on the host) | `http://172.17.0.1:8080` |
+| In Docker on the same host (for example Nginx Proxy Manager) | `172.17.0.1:8080` (the host's address on Docker's default bridge, reachable from any container but not from the internet) | `http://172.17.0.1:8080` |
 | On another machine | `8080` | `http://<server-ip>:8080` |
+
+The default `127.0.0.1` is the server's own loopback address. A proxy running
+in a container has its own loopback, so it **can't** reach that: use
+`172.17.0.1` instead. (Inside its container Nullsign always listens on
+`0.0.0.0:8080`; `NULLSIGN_PORT` only controls where Docker publishes it.)
 
 Pick any free port instead of 8080. Ports published by Docker bypass
 firewalls such as `ufw`, so with a bare `8080`, make sure your router or
@@ -215,7 +266,8 @@ What to ask site owners for, and how they connect, is in
 | Nullsign | Event names and outcomes only, by design | Nothing to configure |
 | PostgreSQL | Connection details | `log_connections`, `log_disconnections` and `log_hostname` are off, and only Nullsign can reach it |
 | Docker | Container output | `local` log driver, 3 × 5 MB per container |
-| Reverse proxy | Visitor IPs, browsers, URLs | **Turn access logs off** for this host |
+| Built-in Caddy | Visitor IPs, browsers, URLs | No access log, error log off, forwarded IP headers removed |
+| Your own reverse proxy | Visitor IPs, browsers, URLs | **Turn access logs off** for this host |
 | CDN, if any | Everything about the connection | Out of your control: disclose it |
 
 Don't add an error-reporting service, analytics or a logging sidecar.
@@ -335,7 +387,8 @@ docker compose up -d
 | --- | --- |
 | `set NULLSIGN_DOMAIN in .env` | `.env` is missing or isn't next to `compose.yaml`. |
 | `nullsign` restarts in a loop | `docker compose logs nullsign`. |
-| `502 Bad Gateway` from the proxy | The proxy can't reach `NULLSIGN_PORT`. If the proxy runs in Docker, `127.0.0.1` is the proxy container itself: see [Choosing NULLSIGN_PORT](#choosing-nullsign_port). |
+| Built-in HTTPS: no certificate, or the browser warns | `docker compose logs caddy`. Usually DNS doesn't point at the server yet, or port 80 or 443 is blocked or already in use. |
+| `502 Bad Gateway` from your proxy | The proxy can't reach `NULLSIGN_PORT`. If the proxy runs in Docker, `127.0.0.1` is the proxy container itself: see [Choosing NULLSIGN_PORT](#choosing-nullsign_port). |
 | The passkey prompt fails with a security error | The page must be opened at exactly `https://<NULLSIGN_DOMAIN>`. |
 | Sites report "token not yet valid" or "expired" | The server's clock (`timedatectl`). |
 | Pages look broken | Something in front is rewriting pages or caching them. |
