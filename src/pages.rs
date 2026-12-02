@@ -11,15 +11,17 @@ use axum::{
 
 use crate::AppState;
 
-/// The page template. `{{name}}`, `{{name_upper}}` and `{{wordmark}}` are
-/// filled in once at start-up by [`render_index`].
+/// The page template. `{{name}}`, `{{name_upper}}`, `{{wordmark}}` and
+/// `{{origin}}` are filled in once at start-up by [`render_index`].
 pub const INDEX_HTML: &str = include_str!("../assets/index.html");
 
 /// The name shown when the operator doesn't set `NULLSIGN_DISPLAY_NAME`.
 pub const DEFAULT_DISPLAY_NAME: &str = "Nullsign";
 
-/// Fills the page template with the display name the operator chose.
-pub fn render_index(display_name: &str) -> String {
+/// Fills the page template with the display name the operator chose and the
+/// origin passkeys are bound to (the page sends visitors there if they opened
+/// it at any other address, where passkeys can't work).
+pub fn render_index(display_name: &str, origin: &str) -> String {
     let name = escape(display_name);
     let upper = escape(&display_name.to_uppercase());
     // "Minty Auth" becomes MINTY//AUTH; the default becomes NULL//SIGN.
@@ -32,6 +34,7 @@ pub fn render_index(display_name: &str) -> String {
         .replace("{{wordmark}}", &wordmark)
         .replace("{{name_upper}}", &upper)
         .replace("{{name}}", &name)
+        .replace("{{origin}}", &escape(origin))
 }
 
 fn escape(text: &str) -> String {
