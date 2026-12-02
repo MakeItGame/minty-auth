@@ -169,8 +169,8 @@ scripts (Rocket Loader, Email Address Obfuscation, automatic Web Analytics,
 Zaraz). They break the strict content security policy.
 
 Keep in mind that the CDN sees every visitor's IP address and browser and
-keeps its own logs. Say so on your privacy page, as
-[PRIVACY.md](../PRIVACY.md) does for `auth.minty.lu`.
+keeps its own logs. Say so on your privacy page (see
+[PRIVACY.md](../PRIVACY.md) for an example).
 
 ## Check that it works
 
