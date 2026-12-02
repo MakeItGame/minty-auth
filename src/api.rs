@@ -114,13 +114,13 @@ pub(crate) fn creation_options(
         .collect();
     json!({
         "publicKey": {
-            "rp": { "id": state.rp.rp_id(), "name": "Minty Auth" },
+            "rp": { "id": state.rp.rp_id(), "name": "Nullsign" },
             // The page replaces name and displayName with the label the person
             // typed, so the label never reaches the server.
             "user": {
                 "id": B64.encode(user_handle),
-                "name": "Minty Auth",
-                "displayName": "Minty Auth",
+                "name": "Nullsign",
+                "displayName": "Nullsign",
             },
             "challenge": B64.encode(challenge),
             "pubKeyCredParams": params,

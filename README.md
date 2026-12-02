@@ -1,10 +1,11 @@
-# Minty Auth
+# Nullsign
 
-Minty Auth is a single sign-on service that lets websites log people in with
+Nullsign is a single sign-on service that lets websites log people in with
 **passkeys only** (FIDO2 / WebAuthn) and that **does not collect metadata**
 about the people using it.
 
-It runs at `https://auth.minty.lu` and speaks standard
+You run it on your own server, at an address such as `https://auth.example.com`,
+and it speaks standard
 [OpenID Connect](https://openid.net/connect/), so a site can integrate it with
 an ordinary OIDC library.
 
@@ -14,7 +15,7 @@ an ordinary OIDC library.
 
 - **Passkeys are the only way in.** No passwords, email links or SMS codes.
 - **No profile data.** The only scope is `openid`. There is no email, name or
-  phone claim to request, because Minty Auth never asks for them.
+  phone claim to request, because Nullsign never asks for them.
 - **A different user ID for every site.** Each site receives its own `sub`,
   so two sites cannot link a person by comparing IDs.
 - **Nothing that identifies or locates you is stored.** No IP addresses, no
@@ -31,7 +32,7 @@ Sites are added by the operator only, to keep bad actors out. Once registered,
 point your OIDC library at the discovery document:
 
 ```
-https://auth.minty.lu/.well-known/openid-configuration
+https://auth.example.com/.well-known/openid-configuration
 ```
 
 Use the authorization code flow with PKCE (S256). Expect only `sub` in the ID
@@ -41,7 +42,7 @@ examples for Node.js, Next.js and Python, is in
 
 ## Building
 
-Minty Auth is written in Rust and uses PostgreSQL.
+Nullsign is written in Rust and uses PostgreSQL.
 
 ```sh
 cargo build
@@ -52,11 +53,11 @@ To try it locally, point it at a PostgreSQL database and run it on
 `localhost`, which browsers treat as a secure origin for passkeys:
 
 ```sh
-docker run -d --name minty-db -e POSTGRES_USER=minty -e POSTGRES_PASSWORD=minty \
-  -e POSTGRES_DB=minty -p 5432:5432 postgres:16
+docker run -d --name nullsign-db -e POSTGRES_USER=nullsign -e POSTGRES_PASSWORD=nullsign \
+  -e POSTGRES_DB=nullsign -p 5432:5432 postgres:16
 openssl rand -base64 32 > hmac_key   # the per-site ID key; back it up for real use
-export DATABASE_URL=postgres://minty:minty@localhost/minty
-MINTY_HMAC_KEY_FILE=hmac_key MINTY_RP_ID=localhost MINTY_ORIGIN=http://localhost:8080 \
+export DATABASE_URL=postgres://nullsign:nullsign@localhost/nullsign
+NULLSIGN_HMAC_KEY_FILE=hmac_key NULLSIGN_RP_ID=localhost NULLSIGN_ORIGIN=http://localhost:8080 \
 cargo run
 ```
 
@@ -71,21 +72,21 @@ cargo run -- site add --name "Local test" --redirect-uri http://localhost:3000/c
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | (required) | PostgreSQL connection string |
-| `MINTY_RP_ID` | `auth.minty.lu` | WebAuthn RP ID. Never change it once users exist. |
-| `MINTY_HMAC_KEY_FILE` | (required) | File with the 32-byte per-site ID key, raw or base64. Never change or lose it. |
-| `MINTY_KEYS_DIR` | `keys` | Writable directory for token-signing keys. Created with a first key if empty. |
-| `MINTY_ISSUER` | `MINTY_ORIGIN` | OpenID Connect issuer |
-| `MINTY_ORIGIN` | `https://<MINTY_RP_ID>` | The origin pages are served from |
-| `MINTY_LISTEN` | `127.0.0.1:8080` | Listen address |
+| `NULLSIGN_RP_ID` | (required) | WebAuthn RP ID. Never change it once users exist. |
+| `NULLSIGN_HMAC_KEY_FILE` | (required) | File with the 32-byte per-site ID key, raw or base64. Never change or lose it. |
+| `NULLSIGN_KEYS_DIR` | `keys` | Writable directory for token-signing keys. Created with a first key if empty. |
+| `NULLSIGN_ISSUER` | `NULLSIGN_ORIGIN` | OpenID Connect issuer |
+| `NULLSIGN_ORIGIN` | `https://<NULLSIGN_RP_ID>` | The origin pages are served from |
+| `NULLSIGN_LISTEN` | `127.0.0.1:8080` | Listen address |
 
 ## Deploying
 
-Minty Auth is one Docker Compose file: PostgreSQL and Minty Auth, with
+Nullsign is one Docker Compose file: PostgreSQL and Nullsign, with
 secrets created on first start. On any Linux server with Docker (amd64 or
 arm64):
 
 ```sh
-echo "MINTY_DOMAIN=auth.example.com" > .env
+echo "NULLSIGN_DOMAIN=auth.example.com" > .env
 docker compose up -d
 ```
 
@@ -109,6 +110,6 @@ Please report vulnerabilities privately, as described in
 
 ## License
 
-Minty Auth is free software under the
+Nullsign is free software under the
 [GNU Affero General Public License v3.0](LICENSE). If you run a modified
 version as a service, you must offer its source code to its users.

@@ -1,4 +1,4 @@
-// Minty Auth pages. Plain JavaScript, no libraries, nothing loaded from
+// Nullsign pages. Plain JavaScript, no libraries, nothing loaded from
 // anywhere else. The account-page grant lives only in this variable: it is
 // never written to cookies or storage, so a reload forgets it.
 'use strict';
@@ -41,7 +41,7 @@
     NotAllowedError: 'The passkey prompt was closed or timed out.',
     InvalidStateError: 'This device already has a passkey for this account.',
     AbortError: 'Cancelled.',
-    SecurityError: 'Passkeys only work on the real Minty Auth address.',
+    SecurityError: 'Passkeys only work on the real Nullsign address.',
     unsupported: 'This browser does not support passkeys.',
     challenge_expired: 'That took too long. Please try again.',
     unknown_passkey: 'This passkey is not linked to an account. It may have been removed.',
@@ -50,12 +50,12 @@
     account_deleted: 'This account no longer exists.',
     sign_in_required: 'Please sign in again.',
     user_not_verified: 'Your device did not confirm it was you (PIN or biometric).',
-    wrong_origin: 'Passkeys only work on the real Minty Auth address.',
+    wrong_origin: 'Passkeys only work on the real Nullsign address.',
     busy: 'The server is busy. Please try again in a moment.',
     database_unavailable: 'The server is having trouble. Please try again soon.',
     bad_nickname: 'Nicknames can be up to 64 characters.',
-    unknown_site: 'The website that sent you here is not registered with Minty Auth.',
-    bad_redirect_uri: 'The website asked to send you back to an address it has not registered, so Minty Auth stopped to keep you safe.',
+    unknown_site: 'The website that sent you here is not registered with Nullsign.',
+    bad_redirect_uri: 'The website asked to send you back to an address it has not registered, so Nullsign stopped to keep you safe.',
   };
 
   function say(text, tone) {
@@ -113,7 +113,7 @@
     options.challenge = b64.decode(options.challenge);
     options.user.id = b64.decode(options.user.id);
     // The label stays on this device: it is never sent to the server.
-    const name = (label || '').trim() || 'Minty Auth';
+    const name = (label || '').trim() || 'Nullsign';
     options.user.name = name;
     options.user.displayName = name;
     options.excludeCredentials = (options.excludeCredentials || []).map((c) => ({ ...c, id: b64.decode(c.id) }));
@@ -184,7 +184,7 @@
     for (const v of VIEWS) $('view-' + v).hidden = v !== view;
     if (view !== 'signin') stopConditional();
     const heading = $('view-' + view).querySelector('h1');
-    if (heading) document.title = heading.textContent.replace(/\s+/g, ' ').trim() + ' · Minty Auth';
+    if (heading) document.title = heading.textContent.replace(/\s+/g, ' ').trim() + ' · Nullsign';
   }
 
   function route(path, replace) {
@@ -274,7 +274,7 @@
     }
   }
 
-  // Passkey autofill: the browser offers Minty passkeys in the field's
+  // Passkey autofill: the browser offers Nullsign passkeys in the field's
   // suggestions without a button press, where supported.
   async function startConditional() {
     stopConditional();
@@ -495,7 +495,7 @@
       $('authorize-host').textContent = result.host;
       $('authorize-host-beam').textContent = result.host.toUpperCase();
       $('authorize-cancel').href = result.cancel;
-      document.title = 'Sign in to ' + result.site + ' · Minty Auth';
+      document.title = 'Sign in to ' + result.site + ' · Nullsign';
       authorizeMode(result.create ? 'signup' : 'signin');
       authorizePanel('ready');
     } catch (error) {

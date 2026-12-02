@@ -1,17 +1,17 @@
-# Minty Auth: everything in one Compose file.
+# Nullsign: everything in one Compose file.
 #
-#   echo "MINTY_DOMAIN=auth.example.com" > .env
+#   echo "NULLSIGN_DOMAIN=auth.example.com" > .env
 #   docker compose up -d
 #
-# This starts PostgreSQL and Minty Auth. Minty Auth listens on plain HTTP at
-# MINTY_PORT (default 127.0.0.1:8080); put your own HTTPS reverse proxy in
+# This starts PostgreSQL and Nullsign. Nullsign listens on plain HTTP at
+# NULLSIGN_PORT (default 127.0.0.1:8080); put your own HTTPS reverse proxy in
 # front of it (nginx, Nginx Proxy Manager, Caddy, Traefik...).
 #
 # On first start, the "init" service creates the per-site ID key and the
 # database password. Back up the per-site ID key straight away: see
 # docs/deployment.md.
 
-name: minty-auth
+name: nullsign
 
 x-logging: &logging
   driver: local
@@ -39,7 +39,7 @@ services:
         if [ ! -s /secrets/db_password ]; then
           random | tr -d '/+=' > /secrets/db_password
         fi
-        printf 'db:5432:minty:minty:%s\n' "$$(cat /secrets/db_password)" > /secrets/pgpass
+        printf 'db:5432:nullsign:nullsign:%s\n' "$$(cat /secrets/db_password)" > /secrets/pgpass
         chown 65532:65532 /secrets/hmac_key /secrets/pgpass /keys
         chown 70:70 /secrets/db_password
         chmod 400 /secrets/hmac_key /secrets/db_password
@@ -58,47 +58,47 @@ services:
       init:
         condition: service_completed_successfully
     environment:
-      POSTGRES_USER: minty
-      POSTGRES_DB: minty
-      POSTGRES_PASSWORD_FILE: /run/minty/db_password
+      POSTGRES_USER: nullsign
+      POSTGRES_DB: nullsign
+      POSTGRES_PASSWORD_FILE: /run/nullsign/db_password
     # Keep connection details out of PostgreSQL's own logs.
     command: ["postgres", "-c", "log_connections=off", "-c", "log_disconnections=off", "-c", "log_hostname=off"]
     volumes:
       - db:/var/lib/postgresql/data
-      - secrets:/run/minty:ro
+      - secrets:/run/nullsign:ro
     networks: [backend]
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "minty", "-d", "minty"]
+      test: ["CMD", "pg_isready", "-U", "nullsign", "-d", "nullsign"]
       interval: 10s
       timeout: 5s
       retries: 10
     logging: *logging
 
-  minty-auth:
-    image: ghcr.io/makeitgame/minty-auth:${MINTY_VERSION:-edge}
+  nullsign:
+    image: ghcr.io/makeitgame/nullsign:${NULLSIGN_VERSION:-edge}
     build: .
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
-      MINTY_RP_ID: ${MINTY_DOMAIN:?set MINTY_DOMAIN in .env, for example auth.example.com}
-      MINTY_ORIGIN: https://${MINTY_DOMAIN}
-      MINTY_LISTEN: 0.0.0.0:8080
-      DATABASE_URL: postgres://minty@db:5432/minty
-      PGPASSFILE: /run/minty/pgpass
-      MINTY_HMAC_KEY_FILE: /run/minty/hmac_key
-      MINTY_KEYS_DIR: /var/lib/minty-auth/keys
+      NULLSIGN_RP_ID: ${NULLSIGN_DOMAIN:?set NULLSIGN_DOMAIN in .env, for example auth.example.com}
+      NULLSIGN_ORIGIN: https://${NULLSIGN_DOMAIN}
+      NULLSIGN_LISTEN: 0.0.0.0:8080
+      DATABASE_URL: postgres://nullsign@db:5432/nullsign
+      PGPASSFILE: /run/nullsign/pgpass
+      NULLSIGN_HMAC_KEY_FILE: /run/nullsign/hmac_key
+      NULLSIGN_KEYS_DIR: /var/lib/nullsign/keys
     volumes:
-      - keys:/var/lib/minty-auth/keys
-      - secrets:/run/minty:ro
+      - keys:/var/lib/nullsign/keys
+      - secrets:/run/nullsign:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports:
       # Plain HTTP for your reverse proxy. Bound to localhost by default; set
-      # MINTY_PORT in .env to change it (see docs/deployment.md).
-      - "${MINTY_PORT:-127.0.0.1:8080}:8080"
+      # NULLSIGN_PORT in .env to change it (see docs/deployment.md).
+      - "${NULLSIGN_PORT:-127.0.0.1:8080}:8080"
     networks: [backend, web]
     logging: *logging
 
@@ -108,8 +108,8 @@ volumes:
   secrets:
 
 networks:
-  # PostgreSQL and Minty Auth. No internet access.
+  # PostgreSQL and Nullsign. No internet access.
   backend:
     internal: true
-  # Minty Auth's published port.
+  # Nullsign's published port.
   web: {}

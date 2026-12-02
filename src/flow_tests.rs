@@ -1,7 +1,7 @@
 //! End-to-end tests of the passkey API against a real PostgreSQL database.
 //!
 //! They need `DATABASE_URL`. Without it they are skipped, unless
-//! `MINTY_REQUIRE_DB_TESTS` is set (as it is in CI), in which case they fail.
+//! `NULLSIGN_REQUIRE_DB_TESTS` is set (as it is in CI), in which case they fail.
 
 use std::sync::Arc;
 
@@ -19,18 +19,18 @@ use crate::keys::Keys;
 use crate::testauth::{Algorithm, SoftAuthenticator};
 use crate::{AppState, Config, app, db};
 
-pub(crate) const RP_ID: &str = "auth.minty.lu";
-pub(crate) const ORIGIN: &str = "https://auth.minty.lu";
+pub(crate) const RP_ID: &str = "auth.example.com";
+pub(crate) const ORIGIN: &str = "https://auth.example.com";
 
 // Every request carries these. None of them may ever reach the database.
 pub(crate) const MARKER_IP: &str = "203.0.113.77";
-pub(crate) const MARKER_UA: &str = "MarkerBrowser/9.9 (minty-metadata-marker)";
-pub(crate) const MARKER_LANG: &str = "x-minty-marker-lang";
-const MARKER_LABEL: &str = "minty-label-marker";
+pub(crate) const MARKER_UA: &str = "MarkerBrowser/9.9 (nullsign-metadata-marker)";
+pub(crate) const MARKER_LANG: &str = "x-nullsign-marker-lang";
+const MARKER_LABEL: &str = "nullsign-label-marker";
 
 pub(crate) async fn db_state() -> Option<Arc<AppState>> {
     let Ok(url) = std::env::var("DATABASE_URL") else {
-        if std::env::var_os("MINTY_REQUIRE_DB_TESTS").is_some() {
+        if std::env::var_os("NULLSIGN_REQUIRE_DB_TESTS").is_some() {
             panic!("DATABASE_URL is required for database tests");
         }
         eprintln!("skipping database test: DATABASE_URL is not set");
@@ -545,7 +545,7 @@ async fn no_request_metadata_reaches_the_database() {
         "MarkerBrowser",
         MARKER_LANG,
         MARKER_LABEL,
-        "minty-metadata-marker",
+        "nullsign-metadata-marker",
     ] {
         assert!(!all.contains(marker), "{marker} reached the database");
     }

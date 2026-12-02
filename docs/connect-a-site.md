@@ -1,10 +1,10 @@
-# Connecting a website to Minty Auth
+# Connecting a website to Nullsign
 
-This guide is for site owners who want their visitors to sign in with Minty
-Auth. Minty Auth is a standard OpenID Connect provider, so you use an ordinary
-OIDC library and a handful of settings. No Minty-specific SDK is needed.
+This guide is for site owners who want their visitors to sign in with Nullsign
+Auth. Nullsign is a standard OpenID Connect provider, so you use an ordinary
+OIDC library and a handful of settings. No Nullsign-specific SDK is needed.
 
-If you run Minty Auth yourself, the operator side (installing it and running
+If you run Nullsign yourself, the operator side (installing it and running
 the admin commands) is in [deployment.md](deployment.md).
 
 ## What your site gets, and what it doesn't
@@ -20,12 +20,12 @@ Read this first, because it shapes your user model.
   `openid`. If your library asks for `profile` or `email`, those scopes are
   ignored and the claims never appear. If your site needs an email address,
   ask the person for it on your own site after they sign in.
-- **No Minty session.** Every sign-in asks for a passkey, so `prompt=none`
+- **No Nullsign session.** Every sign-in asks for a passkey, so `prompt=none`
   (silent sign-in) always comes back with `error=login_required`. Keep your
   own session (a cookie on your site) after the sign-in, as you would after a
   password login.
 - **No logout endpoint.** Signing out means ending your own session. There is
-  nothing at Minty Auth to sign out of.
+  nothing at Nullsign to sign out of.
 - **No refresh tokens.** The access token lasts 5 minutes and is only useful
   at the UserInfo endpoint, which returns the same `sub`. You usually don't
   need it at all: the ID token already has everything.
@@ -34,10 +34,10 @@ Read this first, because it shapes your user model.
 
 ## Step 1: get your site registered
 
-Sites are added by the Minty Auth operator only. Send them:
+Sites are added by the Nullsign operator only. Send them:
 
 1. **Your site's name**, as people should see it on the sign-in page, for
-   example `Minty's Blog`.
+   example `Example Blog`.
 2. **Every redirect URI** (callback address) your site will use, written out
    in full. They are compared exactly, character for character, so
    `https://example.com/auth/callback` and `https://example.com/auth/callback/`
@@ -55,16 +55,16 @@ Sites are added by the Minty Auth operator only. Send them:
 The operator runs, for example:
 
 ```sh
-minty-auth site add --name "Minty's Blog" \
+nullsign site add --name "Example Blog" \
   --redirect-uri https://blog.example.com/auth/callback \
   --redirect-uri http://localhost:3000/auth/callback
 ```
 
 and sends you back a **client ID** and, for a confidential site, a **client
-secret**. The secret is shown once and Minty Auth keeps only a hash of it.
+secret**. The secret is shown once and Nullsign keeps only a hash of it.
 Store it like a password (an environment variable or your secrets manager,
 never in your repository). If it leaks, ask for a new one: the operator runs
-`minty-auth site new-secret <client_id>` and the old secret stops working at
+`nullsign site new-secret <client_id>` and the old secret stops working at
 once.
 
 > **About your users' IDs.** The `sub` your site sees is derived from the host
@@ -75,10 +75,13 @@ once.
 
 ## Step 2: configure your OIDC library
 
+The examples below use `https://auth.example.com`. Replace it with the
+address of the Nullsign server you are connecting to.
+
 | Setting | Value |
 | --- | --- |
-| Issuer | `https://auth.minty.lu` |
-| Discovery URL | `https://auth.minty.lu/.well-known/openid-configuration` |
+| Issuer | `https://auth.example.com` |
+| Discovery URL | `https://auth.example.com/.well-known/openid-configuration` |
 | Client ID | from the operator |
 | Client secret | from the operator (confidential sites only) |
 | Scope | `openid` |
@@ -96,10 +99,10 @@ For reference, the endpoints are:
 
 | Endpoint | URL |
 | --- | --- |
-| Authorization | `https://auth.minty.lu/authorize` |
-| Token | `https://auth.minty.lu/token` |
-| UserInfo | `https://auth.minty.lu/userinfo` |
-| Keys (JWKS) | `https://auth.minty.lu/jwks.json` |
+| Authorization | `https://auth.example.com/authorize` |
+| Token | `https://auth.example.com/token` |
+| UserInfo | `https://auth.example.com/userinfo` |
+| Keys (JWKS) | `https://auth.example.com/jwks.json` |
 
 ### Node.js with `openid-client`
 
@@ -110,9 +113,9 @@ Node server.
 import * as client from 'openid-client';
 
 const config = await client.discovery(
-  new URL('https://auth.minty.lu'),
-  process.env.MINTY_CLIENT_ID,
-  process.env.MINTY_CLIENT_SECRET,
+  new URL('https://auth.example.com'),
+  process.env.NULLSIGN_CLIENT_ID,
+  process.env.NULLSIGN_CLIENT_SECRET,
 );
 const redirect_uri = 'https://blog.example.com/auth/callback';
 
@@ -122,7 +125,7 @@ app.get('/login', async (req, res) => {
   const nonce = client.randomNonce();
   const state = client.randomState();
   // Keep these in a short-lived, httpOnly cookie or your session store.
-  req.session.minty = { code_verifier, nonce, state };
+  req.session.nullsign = { code_verifier, nonce, state };
   const url = client.buildAuthorizationUrl(config, {
     redirect_uri,
     scope: 'openid',
@@ -136,8 +139,8 @@ app.get('/login', async (req, res) => {
 
 // GET /auth/callback
 app.get('/auth/callback', async (req, res) => {
-  const { code_verifier, nonce, state } = req.session.minty ?? {};
-  delete req.session.minty;
+  const { code_verifier, nonce, state } = req.session.nullsign ?? {};
+  delete req.session.nullsign;
   const currentUrl = new URL(req.originalUrl, 'https://blog.example.com');
   const tokens = await client.authorizationCodeGrant(config, currentUrl, {
     pkceCodeVerifier: code_verifier,
@@ -146,7 +149,7 @@ app.get('/auth/callback', async (req, res) => {
     idTokenExpected: true,
   });
   const { sub } = tokens.claims();
-  const user = await findOrCreateUserByMintySub(sub); // your code
+  const user = await findOrCreateUserByNullsignSub(sub); // your code
   req.session.userId = user.id;                         // your own session
   res.redirect('/');
 });
@@ -154,7 +157,7 @@ app.get('/auth/callback', async (req, res) => {
 
 ### Next.js with Auth.js (NextAuth v5)
 
-Add Minty Auth as a custom OIDC provider. The `profile` callback matters:
+Add Nullsign as a custom OIDC provider. The `profile` callback matters:
 without it Auth.js looks for `name`, `email` and `image`, which never come.
 
 ```ts
@@ -164,12 +167,12 @@ import NextAuth from 'next-auth';
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     {
-      id: 'minty',
-      name: 'Minty Auth',
+      id: 'nullsign',
+      name: 'Nullsign',
       type: 'oidc',
-      issuer: 'https://auth.minty.lu',
-      clientId: process.env.AUTH_MINTY_ID,
-      clientSecret: process.env.AUTH_MINTY_SECRET,
+      issuer: 'https://auth.example.com',
+      clientId: process.env.AUTH_NULLSIGN_ID,
+      clientSecret: process.env.AUTH_NULLSIGN_SECRET,
       authorization: { params: { scope: 'openid' } },
       checks: ['pkce', 'state', 'nonce'],
       profile(profile) {
@@ -181,7 +184,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 });
 ```
 
-Register `https://your-site/api/auth/callback/minty` as the redirect URI. If
+Register `https://your-site/api/auth/callback/nullsign` as the redirect URI. If
 you use a database adapter, check that its user table allows a missing email.
 
 ### Python with Authlib (Flask)
@@ -196,8 +199,8 @@ app = Flask(__name__)
 app.secret_key = "..."  # your own session key
 oauth = OAuth(app)
 oauth.register(
-    "minty",
-    server_metadata_url="https://auth.minty.lu/.well-known/openid-configuration",
+    "nullsign",
+    server_metadata_url="https://auth.example.com/.well-known/openid-configuration",
     client_id="...",       # from the operator
     client_secret="...",   # from the operator
     client_kwargs={"scope": "openid", "code_challenge_method": "S256"},
@@ -205,13 +208,13 @@ oauth.register(
 
 @app.route("/login")
 def login():
-    return oauth.minty.authorize_redirect(url_for("callback", _external=True))
+    return oauth.nullsign.authorize_redirect(url_for("callback", _external=True))
 
 @app.route("/auth/callback")
 def callback():
-    token = oauth.minty.authorize_access_token()  # checks state, nonce, signature
+    token = oauth.nullsign.authorize_access_token()  # checks state, nonce, signature
     sub = token["userinfo"]["sub"]
-    session["user_id"] = find_or_create_user_by_minty_sub(sub)  # your code
+    session["user_id"] = find_or_create_user_by_nullsign_sub(sub)  # your code
     return redirect("/")
 ```
 
@@ -227,11 +230,11 @@ hand, the flow is:
 1. Make a random `code_verifier` (43 to 128 characters of `A-Z a-z 0-9 - . _ ~`),
    a random `state` and a random `nonce`, and remember them for this browser.
 2. Send the browser to
-   `https://auth.minty.lu/authorize?response_type=code&client_id=…&redirect_uri=…&scope=openid&state=…&nonce=…&code_challenge=BASE64URL(SHA256(code_verifier))&code_challenge_method=S256`.
+   `https://auth.example.com/authorize?response_type=code&client_id=…&redirect_uri=…&scope=openid&state=…&nonce=…&code_challenge=BASE64URL(SHA256(code_verifier))&code_challenge_method=S256`.
 3. The browser comes back to your redirect URI with `code`, `state` and
-   `iss=https://auth.minty.lu`. Check that `state` matches and `iss` is
+   `iss=https://auth.example.com`. Check that `state` matches and `iss` is
    exactly that value.
-4. Within 60 seconds, `POST` to `https://auth.minty.lu/token` with
+4. Within 60 seconds, `POST` to `https://auth.example.com/token` with
    `Content-Type: application/x-www-form-urlencoded` and
    `grant_type=authorization_code`, `code`, `redirect_uri` (the same one) and
    `code_verifier`, authenticating with HTTP Basic (`client_id:client_secret`).
@@ -245,13 +248,13 @@ hand, the flow is:
 - **Store `sub` as an opaque string**, unique per user, and look people up by
   it. Don't parse it.
 - **Existing accounts:** if your site already has accounts (with passwords,
-  say), let a signed-in person click "Link Minty Auth" and store the `sub` on
+  say), let a signed-in person click "Link Nullsign" and store the `sub` on
   their existing row. Don't try to match people by email; there is none.
-- **Account deleted at Minty Auth:** if a person removes their last passkey,
-  their Minty account is gone. If they sign up again they get a new `sub` and
+- **Account deleted at Nullsign:** if a person removes their last passkey,
+  their Nullsign account is gone. If they sign up again they get a new `sub` and
   look like a new person to your site. Let them link it to their old account
   the same way as above if that matters to you.
-- **Sign-in button:** "Sign in with Minty Auth" is clear. On the Minty page
+- **Sign-in button:** "Sign in with Nullsign" is clear. On the Nullsign page
   people can also create an account on the spot, so you don't need a separate
   "Sign up" button. If you want one anyway, add `prompt=create` to the
   authorization request and the page opens on account creation.
@@ -260,17 +263,17 @@ hand, the flow is:
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| The Minty page says "This link doesn't work … not registered" | Wrong `client_id` | Check the client ID you were given |
-| The Minty page says it stopped "to keep you safe" | The `redirect_uri` isn't registered exactly as sent | Compare character by character, including trailing `/`, port and `http`/`https`; ask the operator to add it |
+| The Nullsign page says "This link doesn't work … not registered" | Wrong `client_id` | Check the client ID you were given |
+| The Nullsign page says it stopped "to keep you safe" | The `redirect_uri` isn't registered exactly as sent | Compare character by character, including trailing `/`, port and `http`/`https`; ask the operator to add it |
 | Back at your site with `error=invalid_request` | Usually PKCE missing or not `S256` | Turn on PKCE in your library; `error_description` says what's wrong |
 | `error=invalid_scope` | `openid` isn't in the scope | Ask for `scope=openid` |
-| `error=login_required` | You sent `prompt=none` | Minty Auth has no session; drop `prompt=none` |
+| `error=login_required` | You sent `prompt=none` | Nullsign has no session; drop `prompt=none` |
 | `error=access_denied` | The person pressed "Cancel and go back" | Show your normal signed-out page |
 | Token endpoint `invalid_client` (401) | Wrong secret, a secret sent by a public site, or two authentication methods at once | Use one method; ask for a new secret if needed |
 | Token endpoint `invalid_grant` | Code older than 60 seconds, already used, issued to another site, `redirect_uri` different from the one in step 2, or wrong `code_verifier` | Exchange the code once, straight away, with the same `redirect_uri` and the verifier from the same browser |
 | ID token rejected by your library | Clock far off, or an old cached JWKS | Sync your server clock; let the library re-fetch the JWKS when it sees an unknown `kid` |
 
-Minty Auth never logs who signed in, so the operator can see only that a
+Nullsign never logs who signed in, so the operator can see only that a
 sign-in for your client ID succeeded or was refused and why. Debug on your
 side first.
 
@@ -280,7 +283,7 @@ side first.
 - [ ] PKCE (`S256`), `state` and `nonce` are all used and checked.
 - [ ] Your user table is keyed by `sub` and doesn't require an email.
 - [ ] Your own session cookie is `Secure`, `HttpOnly` and `SameSite=Lax`.
-- [ ] Your privacy policy says you use Minty Auth and receive only a per-site
+- [ ] Your privacy policy says you use Nullsign and receive only a per-site
       user ID.
 - [ ] You tried: a new person signing up, the same person signing in again
       (same `sub`), and pressing Cancel.
