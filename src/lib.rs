@@ -122,7 +122,7 @@ impl AppState {
             codes: Expiring::new(CODE_TTL, MAX_PENDING),
             access_tokens: Expiring::new(ACCESS_TOKEN_TTL, MAX_PENDING),
             display_name: config.display_name.clone(),
-            index_html: pages::render_index(&config.display_name),
+            index_html: pages::render_index(&config.display_name, &config.origin),
         }
     }
 }
@@ -292,10 +292,14 @@ mod tests {
                 );
             }
         }
-        let html = pages::render_index("Minty Auth");
+        let html = pages::render_index("Minty Auth", "https://auth.example.com");
         assert!(html.contains("MINTY<span class=\"brand-sep\">//</span>AUTH"));
         assert!(!html.contains("{{"), "every placeholder is filled");
-        let html = pages::render_index("<b>\"x\"</b>");
+        assert!(
+            html.contains(r#"<meta name="service-origin" content="https://auth.example.com">"#),
+            "the page knows the origin passkeys are bound to"
+        );
+        let html = pages::render_index("<b>\"x\"</b>", "https://auth.example.com");
         assert!(!html.contains("<b>"), "the name is escaped");
         assert!(!html.contains("<script>"), "no inline scripts");
         assert!(!html.contains("style="), "no inline styles");

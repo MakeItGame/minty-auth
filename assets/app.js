@@ -6,6 +6,15 @@
 (() => {
   // The name this server shows, set by the operator (NULLSIGN_DISPLAY_NAME).
   const NAME = document.querySelector('meta[name="service-name"]')?.content || 'Nullsign';
+  // The address passkeys are bound to (NULLSIGN_ORIGIN). Browsers only offer
+  // passkeys on that exact origin, and only over HTTPS (or localhost), so a
+  // visit at any other address (plain HTTP, a LAN IP, the proxy's own port) is
+  // sent there before anything else runs.
+  const ORIGIN = document.querySelector('meta[name="service-origin"]')?.content || '';
+  if (ORIGIN && ORIGIN !== location.origin && /^https?:\/\//.test(ORIGIN)) {
+    location.replace(ORIGIN + location.pathname + location.search + location.hash);
+    return;
+  }
   const GRANT_MS = 10 * 60 * 1000;
   const CONDITIONAL_RESTART_MS = 110 * 1000;
 
@@ -44,7 +53,8 @@
     InvalidStateError: 'This device already has a passkey for this account.',
     AbortError: 'Cancelled.',
     SecurityError: 'Passkeys only work on the real ' + NAME + ' address.',
-    unsupported: 'This browser does not support passkeys.',
+    unsupported: 'This browser does not offer passkeys here. Check that passkeys are not turned off in its settings or by an extension.',
+    insecure: 'Passkeys need a secure (HTTPS) connection. Open ' + (ORIGIN || 'this site over HTTPS') + ' and try again.',
     challenge_expired: 'That took too long. Please try again.',
     unknown_passkey: 'This passkey is not linked to an account. It may have been removed.',
     counter_regression: 'This passkey looks like a copy and was refused.',
@@ -106,8 +116,23 @@
     return data;
   }
 
+  // Returns null when passkeys can be used, or the reason they can't.
+  // Browsers hide the passkey API entirely on insecure pages, so check that
+  // first. Otherwise only navigator.credentials.create/get are required: a
+  // password manager extension (such as Bitwarden) can provide passkeys even
+  // where the browser's own PublicKeyCredential is missing or turned off, so
+  // let the browser or extension answer instead of refusing up front.
+  function passkeyProblem() {
+    if (!window.isSecureContext) return 'insecure';
+    const credentials = navigator.credentials;
+    if (!credentials || typeof credentials.create !== 'function' || typeof credentials.get !== 'function') {
+      return 'unsupported';
+    }
+    return null;
+  }
+
   function passkeysSupported() {
-    return 'PublicKeyCredential' in window && navigator.credentials;
+    return passkeyProblem() === null;
   }
 
   function creationOptions(json, label) {
@@ -233,7 +258,7 @@
   $('signup-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!passkeysSupported()) return fail({ code: 'unsupported' });
+    if (passkeyProblem()) return fail({ code: passkeyProblem() });
     const form = event.currentTarget;
     lock(form, true);
     try {
@@ -280,9 +305,10 @@
   // suggestions without a button press, where supported.
   async function startConditional() {
     stopConditional();
-    if (!passkeysSupported() || typeof PublicKeyCredential.isConditionalMediationAvailable !== 'function') return;
+    const PKC = window.PublicKeyCredential;
+    if (!passkeysSupported() || !PKC || typeof PKC.isConditionalMediationAvailable !== 'function') return;
     let available = false;
-    try { available = await PublicKeyCredential.isConditionalMediationAvailable(); } catch (_) { /* no */ }
+    try { available = await PKC.isConditionalMediationAvailable(); } catch (_) { /* no */ }
     if (!available || currentView() !== 'signin') return;
 
     const controller = new AbortController();
@@ -312,7 +338,7 @@
   $('signin-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!passkeysSupported()) return fail({ code: 'unsupported' });
+    if (passkeyProblem()) return fail({ code: passkeyProblem() });
     const form = event.currentTarget;
     stopConditional();
     lock(form, true);
@@ -383,7 +409,7 @@
   $('add-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!passkeysSupported()) return fail({ code: 'unsupported' });
+    if (passkeyProblem()) return fail({ code: passkeyProblem() });
     const form = event.currentTarget;
     lock(form, true);
     try {
@@ -517,7 +543,7 @@
 
   async function authorizeStep(form, run) {
     if (busy) return;
-    if (!passkeysSupported()) return fail({ code: 'unsupported' });
+    if (passkeyProblem()) return fail({ code: passkeyProblem() });
     lock(form, true);
     let leaving = false;
     try {
@@ -563,4 +589,9 @@
   $('authorize-to-signin').addEventListener('click', () => authorizeMode('signin'));
 
   route(location.pathname, true);
+
+  // Say up front if passkeys can't work on this page, instead of only after
+  // a button press.
+  const problem = passkeyProblem();
+  if (problem) say(explain({ code: problem }), 'error');
 })();
