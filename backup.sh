@@ -1,38 +1,33 @@
 #!/bin/sh
 # Encrypted backup of Minty Auth: the database, the token-signing keys and the
-# per-site-ID (HMAC) key. Run as root from cron, for example daily at 03:30:
+# secrets (including the per-site ID key). Keep this file next to compose.yaml
+# and run it as root from cron, for example daily at 03:30:
 #
-#   30 3 * * * /opt/minty-auth/deploy/backup.sh
+#   30 3 * * * /opt/minty-auth/backup.sh
 #
 # Backups are encrypted to an age public key (BACKUP_AGE_RECIPIENT in .env).
-# The matching private key is never stored on this machine, so a stolen Pi or
-# backup drive does not expose the backups. See docs/deployment.md.
+# Keep the matching private key off this server, so a stolen server or backup
+# drive does not expose the backups. See docs/deployment.md.
 set -eu
 
 cd "$(dirname "$0")"
 
 # Read one setting from .env without executing the file.
 setting() {
-    sed -n "s/^$1=//p" .env | tail -n 1
+    sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1
 }
 
-DATA_DIR=$(setting MINTY_DATA_DIR)
 BACKUP_DIR=$(setting BACKUP_DIR)
 RECIPIENT=$(setting BACKUP_AGE_RECIPIENT)
 KEEP_DAYS=$(setting BACKUP_KEEP_DAYS)
 KEEP_DAYS=${KEEP_DAYS:-14}
 
-for name in DATA_DIR BACKUP_DIR RECIPIENT; do
-    eval "value=\${$name}"
-    if [ -z "$value" ]; then
-        echo "backup: $name is not set in .env" >&2
-        exit 1
-    fi
-done
-command -v age >/dev/null || { echo "backup: age is not installed (apt install age)" >&2; exit 1; }
-[ -d "$BACKUP_DIR" ] || { echo "backup: $BACKUP_DIR does not exist or is not mounted" >&2; exit 1; }
+[ -n "$BACKUP_DIR" ] || { echo "backup: set BACKUP_DIR in .env" >&2; exit 1; }
+[ -n "$RECIPIENT" ] || { echo "backup: set BACKUP_AGE_RECIPIENT in .env" >&2; exit 1; }
+command -v age >/dev/null || { echo "backup: install age first (apt install age)" >&2; exit 1; }
 
 umask 077
+mkdir -p "$BACKUP_DIR"
 day=$(date +%Y-%m-%d)
 db_out="$BACKUP_DIR/minty-auth-db-$day.dump.age"
 keys_out="$BACKUP_DIR/minty-auth-keys-$day.tar.age"
@@ -42,8 +37,8 @@ docker compose exec -T db pg_dump -U minty -d minty --format=custom \
     | age -r "$RECIPIENT" > "$db_out.tmp"
 mv "$db_out.tmp" "$db_out"
 
-# Signing keys and the HMAC key.
-tar -C "$DATA_DIR" -cf - keys secrets \
+# Signing keys and secrets, read through the init service's volumes.
+docker compose run --rm --no-deps -T --entrypoint tar init -C / -cf - keys secrets \
     | age -r "$RECIPIENT" > "$keys_out.tmp"
 mv "$keys_out.tmp" "$keys_out"
 
